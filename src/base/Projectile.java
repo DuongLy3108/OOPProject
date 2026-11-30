@@ -22,4 +22,5 @@ public abstract class Projectile extends GameObject implements IMoveable {
 
     public int getDamage() { return damage; }
     public boolean isActive() { return active; }
+    public void setActive(boolean isActive) {}
 }

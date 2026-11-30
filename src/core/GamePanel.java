@@ -1,10 +1,14 @@
 package core;
 
+import managers.CollisionManager;
+import managers.GameState;
 import managers.EntityManager;
 import managers.GridManager;
+import managers.LevelManager;
 
 import javax.swing.JPanel;
 import java.awt.*;
+import java.util.logging.Level;
 
 public class GamePanel extends JPanel {
     public static final int SCREEN_WIDTH = 800;
@@ -15,6 +19,11 @@ public class GamePanel extends JPanel {
 
     private GridManager gridManager;
     private EntityManager entityManager;
+    private CollisionManager collisionManager;
+    private LevelManager levelManager;
+    private GameState gameState;
+
+    private boolean allWavesSpawned = false;
 
     //Tester
     private double testLeaderX = 100;
@@ -32,6 +41,11 @@ public class GamePanel extends JPanel {
 
         gridManager = new GridManager();
         entityManager = new EntityManager();
+        collisionManager = new CollisionManager();
+        levelManager = new LevelManager();
+        gameState = GameState.PLAYING;
+
+        levelManager.loadLevel(1, gridManager, entityManager);
 
         int offset = (GridManager.CELL_SIZE - leaderSize) / 2;
         testLeaderX = gridManager.getPixelX(targetCol) + offset;
@@ -53,6 +67,12 @@ public class GamePanel extends JPanel {
     }
 
     public void updateLogic() {
+        if (inputHandler.isPaused && gameState == GameState.PLAYING) {
+            gameState = GameState.PAUSED;
+        } else if (!inputHandler.isPaused && gameState == GameState.PAUSED) {
+            gameState = GameState.PLAYING;
+        }
+
         if (inputHandler.isPaused) {
             return;
         }
@@ -79,6 +99,10 @@ public class GamePanel extends JPanel {
             testLeaderX = destX;
             testLeaderY = destY;
         }
+
+        entityManager.update();
+        collisionManager.update(entityManager);
+        gameState = levelManager.checkGameStatus(entityManager, allWavesSpawned);
     }
 
     @Override
@@ -104,9 +128,21 @@ public class GamePanel extends JPanel {
             g.setColor(Color.WHITE);
             g.setFont(new Font("Arial", Font.BOLD, 40 ));
             g.drawString("GAME PAUSED", 260, 300);
+        } else if (gameState == GameState.GAME_OVER) {
+            g.setColor(new Color(120, 0, 0, 170));
+            g.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+            g.setColor(Color.WHITE);
+            g.setFont(new Font("Arial", Font.BOLD, 40));
+            g.drawString("VICTORY", 300, 300);
         }
     }
     public InputHandler getInputHandler() { return inputHandler; }
     public GridManager getGridManager() { return gridManager; }
     public EntityManager getEntityManager() { return entityManager; }
+    public CollisionManager getCollisionManager() { return collisionManager; }
+    public LevelManager getLevelManager() { return levelManager; }
+    public GameState getGameState() { return gameState; }
+    public void setGameState(GameState gameState) { this.gameState = gameState; }
+    public void setAllWavesSpawned(boolean allWavesSpawned) { this.allWavesSpawned = allWavesSpawned; }
 }
