@@ -1,148 +1,238 @@
 package core;
 
-import managers.CollisionManager;
-import managers.GameState;
-import managers.EntityManager;
-import managers.GridManager;
-import managers.LevelManager;
-
-import javax.swing.JPanel;
+import base.Projectile;
+import entities.heroes.Archer;
 import java.awt.*;
-import java.util.logging.Level;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import javax.imageio.ImageIO;
+import javax.swing.JPanel;
 
 public class GamePanel extends JPanel {
     public static final int SCREEN_WIDTH = 800;
     public static final int SCREEN_HEIGHT = 600;
 
+    private static final int GRID_START_X = 110;
+    private static final int GRID_START_Y = 120;
+    private static final int CELL_SIZE = 68;
+    private static final int ROWS = 5;
+    private static final int COLS = 8;
+    private static final int HERO_SIZE = 56;
+
     private GameEngine gameEngine;
     private InputHandler inputHandler;
 
-    private GridManager gridManager;
-    private EntityManager entityManager;
-    private CollisionManager collisionManager;
-    private LevelManager levelManager;
-    private GameState gameState;
+    private BufferedImage archerSprite;
+    private List<Archer> archers = new ArrayList<>();
+    private List<Projectile> projectiles = new ArrayList<>();
+    private boolean[][] occupied = new boolean[ROWS][COLS];
 
-    private boolean allWavesSpawned = false;
-
-    //Tester
-    private double testLeaderX = 100;
-    private double testLeaderY = 250;
-    private int leaderSize = 50;
-    private double testSpeed = 4.0;
-
-    private int targetRow = 2;
-    private int targetCol = 0;
+    private boolean placingArcher = true;
 
     public GamePanel() {
         this.setPreferredSize(new Dimension(SCREEN_WIDTH, SCREEN_HEIGHT));
         this.setBackground(Color.BLACK);
         this.setDoubleBuffered(true);
 
-        gridManager = new GridManager();
-        entityManager = new EntityManager();
-        collisionManager = new CollisionManager();
-        levelManager = new LevelManager();
-        gameState = GameState.PLAYING;
-
-        levelManager.loadLevel(1, gridManager, entityManager);
-
-        int offset = (GridManager.CELL_SIZE - leaderSize) / 2;
-        testLeaderX = gridManager.getPixelX(targetCol) + offset;
-        testLeaderY = gridManager.getPixelY(targetRow) + offset;
+        this.archerSprite = loadArcherSprite();
 
         inputHandler = new InputHandler();
-        inputHandler.targetX = (int) testLeaderX;
-        inputHandler.targetY = (int) testLeaderY;
 
         this.addMouseListener(inputHandler);
         this.addKeyListener(inputHandler);
         this.setFocusable(true);
 
+        setupPlacementControls();
+
         gameEngine = new GameEngine(this);
+    }
+
+    private void setupPlacementControls() {
+        this.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (inputHandler.isPaused) {
+                    return;
+                }
+
+                if (e.getButton() == MouseEvent.BUTTON3) {
+                    placingArcher = false;
+                    return;
+                }
+
+                if (e.getButton() == MouseEvent.BUTTON1 && placingArcher) {
+                    int col = (e.getX() - GRID_START_X) / CELL_SIZE;
+                    int row = (e.getY() - GRID_START_Y) / CELL_SIZE;
+
+                    if (isValidCell(row, col) && !occupied[row][col]) {
+                        int spawnX = GRID_START_X + col * CELL_SIZE + (CELL_SIZE - HERO_SIZE) / 2;
+                        int spawnY = GRID_START_Y + row * CELL_SIZE + (CELL_SIZE - HERO_SIZE) / 2;
+
+                        archers.add(new Archer(spawnX, spawnY, archerSprite));
+                        occupied[row][col] = true;
+                        placingArcher = false;
+                    }
+                }
+            }
+        });
+
+        this.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_1) {
+                    placingArcher = !placingArcher;
+                }
+            }
+        });
+    }
+
+    private boolean isValidCell(int row, int col) {
+        return row >= 0 && row < ROWS && col >= 0 && col < COLS;
     }
 
     public void startGame() {
         gameEngine.start();
     }
 
-    public void updateLogic() {
-        if (inputHandler.isPaused && gameState == GameState.PLAYING) {
-            gameState = GameState.PAUSED;
-        } else if (!inputHandler.isPaused && gameState == GameState.PAUSED) {
-            gameState = GameState.PLAYING;
-        }
+    private BufferedImage loadArcherSprite() {
+        try {
+            InputStream is = getClass().getClassLoader().getResourceAsStream("res/archer.png");
+            if (is != null) {
+                return ImageIO.read(is);
+            }
 
+            File f = new File("src/res/archer.png");
+            if (f.exists()) {
+                return ImageIO.read(f);
+            }
+
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public void updateLogic() {
         if (inputHandler.isPaused) {
             return;
         }
 
-        int clickedRow = gridManager.getRowFromY(inputHandler.targetY);
-        int clickedCol = gridManager.getColFromX(inputHandler.targetX);
-        if (clickedRow != -1 && clickedCol != -1 && gridManager.canPlaceHero(clickedRow, clickedCol)) {
-            targetRow = clickedRow;
-            targetCol = clickedCol;
+        for (Archer archer : archers) {
+            archer.update(projectiles);
         }
 
-        int offset = (GridManager.CELL_SIZE - leaderSize) /2;
-        double destX = gridManager.getPixelX(targetCol) + offset;
-        double destY = gridManager.getPixelY(targetRow) + offset;
-
-        double dx = destX - testLeaderX;
-        double dy = destY - testLeaderY;
-        double distance = Math.sqrt(dx * dx + dy * dy);
-
-        if (distance > testSpeed) {
-            testLeaderX += (dx / distance) * testSpeed;
-            testLeaderY += (dy / distance) * testSpeed;
-        } else {
-            testLeaderX = destX;
-            testLeaderY = destY;
+        Iterator<Projectile> it = projectiles.iterator();
+        while (it.hasNext()) {
+            Projectile p = it.next();
+            p.move();
+            if (!p.isActive() || p.getX() > SCREEN_WIDTH) {
+                it.remove();
+            }
         }
-
-        entityManager.update();
-        collisionManager.update(entityManager);
-        gameState = levelManager.checkGameStatus(entityManager, allWavesSpawned);
     }
 
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
 
-        gridManager.draw(g);
+        drawGrid(g);
+        drawPlacementPreview(g);
 
-        g.setColor(new Color(255, 255, 255, 100));
-        g.drawRect(gridManager.getPixelX(targetCol), gridManager.getPixelY(targetRow),
-                GridManager.CELL_SIZE, GridManager.CELL_SIZE);
+        for (Archer archer : archers) {
+            archer.draw(g);
+        }
 
-        entityManager.draw(g);
-
-        // Lead Character
-        g.setColor(Color.YELLOW);
-        g.fillRect((int) testLeaderX, (int) testLeaderY, leaderSize, leaderSize);
+        for (Projectile p : projectiles) {
+            if (p.isActive()) {
+                p.draw(g);
+            }
+        }
 
         if (inputHandler.isPaused) {
             g.setColor(new Color(255, 182, 193, 150));
             g.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 
             g.setColor(Color.WHITE);
-            g.setFont(new Font("Arial", Font.BOLD, 40 ));
-            g.drawString("GAME PAUSED", 260, 300);
-        } else if (gameState == GameState.GAME_OVER) {
-            g.setColor(new Color(120, 0, 0, 170));
-            g.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-
-            g.setColor(Color.WHITE);
             g.setFont(new Font("Arial", Font.BOLD, 40));
-            g.drawString("VICTORY", 300, 300);
+            g.drawString("GAME PAUSED", 260, 300);
         }
     }
-    public InputHandler getInputHandler() { return inputHandler; }
-    public GridManager getGridManager() { return gridManager; }
-    public EntityManager getEntityManager() { return entityManager; }
-    public CollisionManager getCollisionManager() { return collisionManager; }
-    public LevelManager getLevelManager() { return levelManager; }
-    public GameState getGameState() { return gameState; }
-    public void setGameState(GameState gameState) { this.gameState = gameState; }
-    public void setAllWavesSpawned(boolean allWavesSpawned) { this.allWavesSpawned = allWavesSpawned; }
+
+    private void drawGrid(Graphics g) {
+        Graphics2D g2d = (Graphics2D) g;
+
+        for (int row = 0; row < ROWS; row++) {
+            for (int col = 0; col < COLS; col++) {
+                int x = GRID_START_X + col * CELL_SIZE;
+                int y = GRID_START_Y + row * CELL_SIZE;
+
+                if ((row + col) % 2 == 0) {
+                    g2d.setColor(new Color(28, 36, 28));
+                } else {
+                    g2d.setColor(new Color(34, 44, 34));
+                }
+                g2d.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+
+                g2d.setColor(new Color(90, 120, 90));
+                g2d.drawRect(x, y, CELL_SIZE, CELL_SIZE);
+            }
+        }
+    }
+
+    private void drawPlacementPreview(Graphics g) {
+        if (!placingArcher || inputHandler.isPaused) {
+            return;
+        }
+
+        Point mousePos = getMousePosition();
+        if (mousePos == null) {
+            return;
+        }
+
+        int col = (mousePos.x - GRID_START_X) / CELL_SIZE;
+        int row = (mousePos.y - GRID_START_Y) / CELL_SIZE;
+
+        if (!isValidCell(row, col)) {
+            return;
+        }
+
+        int cellX = GRID_START_X + col * CELL_SIZE;
+        int cellY = GRID_START_Y + row * CELL_SIZE;
+        boolean canPlace = !occupied[row][col];
+
+        Graphics2D g2d = (Graphics2D) g.create();
+
+        g2d.setColor(canPlace ? new Color(80, 220, 120, 75) : new Color(230, 70, 70, 85));
+        g2d.fillRect(cellX + 1, cellY + 1, CELL_SIZE - 1, CELL_SIZE - 1);
+
+        if (archerSprite != null) {
+            g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.55f));
+            double aspectRatio = (double) archerSprite.getHeight() / archerSprite.getWidth();
+            int drawWidth = HERO_SIZE;
+            int drawHeight = (int) Math.round(drawWidth * aspectRatio);
+
+            if (drawHeight > HERO_SIZE + 16) {
+                drawHeight = HERO_SIZE + 16;
+                drawWidth = (int) Math.round(drawHeight / aspectRatio);
+            }
+
+            int drawX = cellX + (CELL_SIZE - drawWidth) / 2;
+            int drawY = cellY + (CELL_SIZE + HERO_SIZE) / 2 - drawHeight;
+            g2d.drawImage(archerSprite, drawX, drawY, drawWidth, drawHeight, null);
+        }
+
+        g2d.dispose();
+    }
+
+    public InputHandler getInputHandler() {
+        return inputHandler;
+    }
 }
