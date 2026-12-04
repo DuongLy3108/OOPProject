@@ -3,68 +3,83 @@ package managers;
 import base.Hero;
 import base.Monster;
 import base.Projectile;
-
+import entities.heroes.Archer;
+import entities.heroes.LeadKnight;
 import java.awt.Rectangle;
 import java.util.List;
 
+/** Selects targets once per simulation tick; entities own their cooldown gate. */
 public class CollisionManager {
-    public void update(EntityManager entityManager) {
-        if (entityManager == null) return;
-
-        List<Hero> heroes = entityManager.getHeroes();
-        List<Monster> monsters = entityManager.getMonsters();
-        List<Projectile> projectiles = entityManager.getProjectiles();
-
-
+    public void update(EntityManager entities) {
+        if (entities == null) return;
+        checkProjectileVsMonster(entities.getProjectiles(), entities.getMonsters());
+        checkHeroVsMonster(entities);
+        checkMonsterVsHero(entities.getMonsters(), entities.getHeroes());
     }
 
-    private Rectangle getBounds(double x, double y, int width, int height) {
-        return new Rectangle((int) x, (int) y, width, height);
+    private void checkHeroVsMonster(EntityManager entities) {
+        for (Hero hero : entities.getHeroes()) {
+            if (hero.isDead()) continue;
+            Monster target = nearestTarget(hero, entities.getMonsters());
+            if (target == null) continue;
+            if (hero instanceof LeadKnight) {
+                hero.setFacingRight(target.getX() + target.getWidth() / 2 >= hero.getX() + hero.getWidth() / 2);
+            }
+            if (hero instanceof Archer archer) entities.addProjectiles(archer.fireAt(target));
+            else hero.tryAttack(target);
+        }
+    }
+
+    private Monster nearestTarget(Hero hero, List<Monster> monsters) {
+        Rectangle reach = hero.getAttackRangeBox();
+        Monster selected = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Monster monster : monsters) {
+            if (monster.isDead() || !reach.intersects(monster.getBounds())) continue;
+            if (!(hero instanceof LeadKnight) && !sameLane(hero, monster)) continue;
+            double dx = monster.getX() + monster.getWidth() / 2.0 - hero.getX() - hero.getWidth() / 2.0;
+            double dy = monster.getY() + monster.getHeight() / 2.0 - hero.getY() - hero.getHeight() / 2.0;
+            double distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                selected = monster;
+            }
+        }
+        return selected;
+    }
+
+    private boolean sameLane(Hero hero, Monster monster) {
+        int heroRow = (hero.getY() + hero.getHeight() / 2 - GridManager.GRID_START_Y) / GridManager.CELL_SIZE;
+        int monsterRow = (monster.getY() + monster.getHeight() / 2 - GridManager.GRID_START_Y) / GridManager.CELL_SIZE;
+        return heroRow == monsterRow;
     }
 
     private void checkProjectileVsMonster(List<Projectile> projectiles, List<Monster> monsters) {
-        for (Projectile p : projectiles) {
-            if (p == null || !p.isActive()) continue;
-
-            Rectangle pBox = getBounds(p.getX(), p.getY(), p.getWidth(), p.getHeight());
-
-            for(Monster m : monsters) {
-                if (m == null || m.isDead()) continue;
-
-                Rectangle mBox = getBounds(m.getX(), m.getY(), m.getWidth(), m.getHeight());
-
-                if (pBox.intersects(mBox)) {
-                    m.takeDamage(p.getDamage());
-                    p.setActive(false);
-                    break;
-                }
+        for (Projectile projectile : projectiles) {
+            if (!projectile.isActive()) continue;
+            Monster hit = null;
+            for (Monster monster : monsters) {
+                if (!monster.isDead() && projectile.getBounds().intersects(monster.getBounds())
+                        && (hit == null || monster.getX() < hit.getX())) hit = monster;
+            }
+            if (hit != null) {
+                hit.takeDamage(projectile.getDamage());
+                projectile.deactivate();
             }
         }
     }
 
     private void checkMonsterVsHero(List<Monster> monsters, List<Hero> heroes) {
-        for (Monster m : monsters) {
-            if (m == null || m.isDead()) continue;
-
-            Rectangle mBox = getBounds(m.getX(), m.getY(), m.getWidth(), m.getHeight());
-            boolean collidingWithAnyHero = false;
-
-            for (Hero h : heroes) {
-                if (h == null || h.isDead()) continue;
-
-                Rectangle hBox = getBounds(h.getX(), h.getY(), h.getWidth(), h.getHeight());
-
-                if (mBox.intersects(hBox)) {
-                    collidingWithAnyHero = true;
-                    m.setAttacking(true);
-                    m.attack(h);
-                    break;
-                }
+        for (Monster monster : monsters) {
+            if (monster.isDead()) continue;
+            Hero blocker = null;
+            for (Hero hero : heroes) {
+                if (hero.isDead() || !monster.getBounds().intersects(hero.getBounds())) continue;
+                // When multiple bodies overlap, meet the frontmost unit first.
+                if (blocker == null || hero.getX() > blocker.getX()) blocker = hero;
             }
-
-            if (!collidingWithAnyHero) {
-                m.setAttacking(false);
-            }
+            monster.setAttacking(blocker != null);
+            if (blocker != null) monster.tryAttack(blocker);
         }
     }
 }

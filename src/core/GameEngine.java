@@ -1,44 +1,51 @@
 package core;
 
-public class GameEngine implements Runnable {
-    private Thread gameThread;
-    private GamePanel gamePanel;
-    private boolean isRunning = false;
-    private final int FPS = 60;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
-    public GameEngine (GamePanel gamePanel) {
-        this.gamePanel = gamePanel;
+/** Fixed 60 Hz simulation; input, model, and rendering share Swing's EDT. */
+public final class GameEngine implements Runnable {
+    public static final int UPDATES_PER_SECOND = 60;
+    private static final double STEP_NANOS = 1_000_000_000.0 / UPDATES_PER_SECOND;
+    private final GamePanel panel;
+    private final Timer timer;
+    private long previousNanos;
+    private double accumulator;
+
+    public GameEngine(GamePanel panel) {
+        this.panel = panel;
+        timer = new Timer(8, event -> run());
+        timer.setCoalesce(true);
     }
 
     public void start() {
-        if (gameThread == null) {
-            isRunning = true;
-            gameThread = new Thread(this);
-            gameThread.start();
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::start);
+            return;
         }
+        if (timer.isRunning()) return;
+        previousNanos = System.nanoTime();
+        accumulator = 0;
+        timer.start();
     }
 
     public void stop() {
-        isRunning = false;
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::stop);
+            return;
+        }
+        timer.stop();
     }
 
-    @Override
-    public void run() {
-        double drawInterval = 1000000000.0 / FPS;
-        double delta = 0;
-        long lastTime = System.nanoTime();
-        long currentTime;
-
-        while (isRunning) {
-            currentTime = System.nanoTime();
-            delta += (currentTime - lastTime) / drawInterval;
-            lastTime = currentTime;
-
-            if (delta >= 1) {
-                gamePanel.updateLogic();
-                gamePanel.repaint();
-                delta--;
-            }
+    @Override public void run() {
+        long now = System.nanoTime();
+        // Limit catch-up after window dragging, minimizing, or a debugger stop.
+        accumulator += Math.min(now - previousNanos, STEP_NANOS * 5);
+        previousNanos = now;
+        while (accumulator >= STEP_NANOS) {
+            panel.updateLogic();
+            accumulator -= STEP_NANOS;
         }
+        panel.repaint();
     }
 }
