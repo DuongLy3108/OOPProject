@@ -1,5 +1,22 @@
-/build/
-/dist/
-/out/
-*.log
+# Compiled Java files
+*.class
+# IntelliJ IDEA output
+out/
+production/
+# IntelliJ IDEA files
+.idea/
+*.iml
+# Eclipse
+.classpath
+.project
+.settings/
+# VS Code
+.vscode/
+# Build directories
+target/
+build/
+# OS generated files
+.DS_Store
+Thumbs.db
+
 
