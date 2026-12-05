@@ -1,45 +1,42 @@
 package core;
 
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.KeyListener;
 import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import javax.swing.SwingUtilities;
 
+/** Single input route: a canceled placement never also issues a move. */
 public class InputHandler extends MouseAdapter implements KeyListener {
-    public int targetX = 100;
-    public int targetY = 250;
-    public int clickX = -1;
-    public int clickY = -1;
+    public int targetX = 100, targetY = 300;
+    public int clickX = -1, clickY = -1;
+    public boolean isPaused;
+    private final GamePanel panel;
 
-    public boolean isPaused = false;
+    public InputHandler() { this(null); }
+    public InputHandler(GamePanel panel) { this.panel = panel; }
 
-    @Override
-    public void mousePressed (MouseEvent e) {
+    @Override public void mousePressed(MouseEvent event) {
+        if (panel != null) { panel.handleMousePressed(event); return; }
         if (isPaused) return;
-
-        // Right mouse click to move main character
-        if (SwingUtilities.isRightMouseButton(e)) {
-            targetX = e.getX();
-            targetY = e.getY();
-        }
-
-        if (SwingUtilities.isLeftMouseButton(e)) {
-            clickX = e.getX();
-            clickY = e.getY();
+        if (SwingUtilities.isRightMouseButton(event)) {
+            targetX = event.getX(); targetY = event.getY();
+        } else if (SwingUtilities.isLeftMouseButton(event)) {
+            clickX = event.getX(); clickY = event.getY();
         }
     }
 
-    @Override
-    public void keyPressed (KeyEvent e) {
-        // Implement more KeyEvent? -> use switch
-        if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
-            isPaused = !isPaused;
-        }
+    @Override public void mouseMoved(MouseEvent event) {
+        if (panel != null) panel.handleMouseMoved(event.getPoint());
     }
-
-    @Override
-    public void keyReleased (KeyEvent e) {}
-    @Override
-    public void keyTyped (KeyEvent e) {}
+    @Override public void mouseDragged(MouseEvent event) { mouseMoved(event); }
+    @Override public void mouseExited(MouseEvent event) {
+        if (panel != null) panel.handleMouseMoved(null);
+    }
+    @Override public void keyPressed(KeyEvent event) {
+        if (panel != null) panel.handleKeyPressed(event);
+        else if (event.getKeyCode() == KeyEvent.VK_ESCAPE) isPaused = !isPaused;
+    }
+    @Override public void keyReleased(KeyEvent event) { }
+    @Override public void keyTyped(KeyEvent event) { }
 }

@@ -1,96 +1,115 @@
 package managers;
 
-import base.Entity;
 import base.Hero;
-import java.awt.Graphics;
+import entities.heroes.LeadKnight;
 import java.awt.Color;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
 
+/** Canonical board geometry and occupancy for stationary support heroes. */
 public class GridManager {
     public static final int ROWS = 5;
     public static final int COLS = 9;
     public static final int CELL_SIZE = 80;
-
     public static final int GRID_START_X = 40;
     public static final int GRID_START_Y = 120;
 
-    private Hero[][] heroGrid;
-    private boolean[][] blockedCells; //dùng để cho màn có khối chặn block
+    private Hero[][] heroGrid = new Hero[ROWS][COLS];
+    private boolean[][] blockedCells = new boolean[ROWS][COLS];
 
-    public GridManager() {
-        heroGrid = new Hero[ROWS][COLS];
-        blockedCells = new boolean[ROWS][COLS];
+    public Rectangle getBounds() {
+        return new Rectangle(GRID_START_X, GRID_START_Y, COLS * CELL_SIZE, ROWS * CELL_SIZE);
+    }
+
+    public boolean isValidCell(int row, int col) {
+        return row >= 0 && row < ROWS && col >= 0 && col < COLS;
     }
 
     public int getColFromX(int mouseX) {
         if (mouseX < GRID_START_X) return -1;
         int col = (mouseX - GRID_START_X) / CELL_SIZE;
-        return (col < COLS) ? col : -1;
+        return col < COLS ? col : -1;
     }
 
     public int getRowFromY(int mouseY) {
         if (mouseY < GRID_START_Y) return -1;
         int row = (mouseY - GRID_START_Y) / CELL_SIZE;
-        return (row < ROWS) ? row : -1;
+        return row < ROWS ? row : -1;
     }
 
-    public int getPixelX(int col) {
-        return GRID_START_X + (col * CELL_SIZE);
-    }
+    public int getPixelX(int col) { return GRID_START_X + col * CELL_SIZE; }
+    public int getPixelY(int row) { return GRID_START_Y + row * CELL_SIZE; }
 
-    public int getPixelY(int row) {
-        return GRID_START_Y + (row * CELL_SIZE);
+    public Hero getHeroAt(int row, int col) {
+        if (!isValidCell(row, col)) return null;
+        Hero hero = heroGrid[row][col];
+        if (hero != null && hero.isDead()) heroGrid[row][col] = null;
+        return heroGrid[row][col];
     }
 
     public boolean canPlaceHero(int row, int col) {
-        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return false;
-        if (heroGrid[row][col] != null && heroGrid[row][col].isDead()) {
-            heroGrid[row][col] = null;
-        }
-        return heroGrid[row][col] == null && !blockedCells[row][col];
+        return isValidCell(row, col) && getHeroAt(row, col) == null && !blockedCells[row][col];
     }
 
     public boolean placeHero(Hero hero, int row, int col, EntityManager entityManager) {
-        if (!canPlaceHero(row, col)) return false;
-
-        hero.setX(getPixelX(col));
-        hero.setY(getPixelY(row));
+        if (hero == null || entityManager == null || hero instanceof LeadKnight
+                || !canPlaceHero(row, col) || entityManager.getHeroes().contains(hero)) return false;
+        hero.setX(getPixelX(col) + (CELL_SIZE - hero.getWidth()) / 2);
+        hero.setY(getPixelY(row) + (CELL_SIZE - hero.getHeight()) / 2);
         heroGrid[row][col] = hero;
         entityManager.addHero(hero);
         return true;
     }
 
-    public void setBlockedCell(int row, int col, boolean blocked) {
-        if (row <= ROWS && col <= COLS) {
-            blockedCells[row][col] = blocked;
+    public void releaseHero(Hero hero) {
+        for (int row = 0; row < ROWS; row++) {
+            for (int col = 0; col < COLS; col++) {
+                if (heroGrid[row][col] == hero) heroGrid[row][col] = null;
+            }
         }
     }
 
-    // Vẽ bàn cờ mẫu theo AI
-    public void draw(Graphics g) {
-        for (int r = 0; r < ROWS; r++) {
-            for (int c = 0; c < COLS; c++) {
-                int x = getPixelX(c);
-                int y = getPixelY(r);
-
-                // Tô màu xen kẽ bàn cờ
-                if ((r + c) % 2 == 0) {
-                    g.setColor(new Color(46, 168, 46));
-                } else {
-                    g.setColor(new Color(34, 139, 34));
+    public void releaseInactive(EntityManager entities) {
+        for (int row = 0; row < ROWS; row++) {
+            for (int col = 0; col < COLS; col++) {
+                Hero hero = heroGrid[row][col];
+                if (hero != null && (hero.isDead() || !entities.getHeroes().contains(hero))) {
+                    heroGrid[row][col] = null;
                 }
-                g.fillRect(x, y, CELL_SIZE, CELL_SIZE);
-
-                // Vẽ tảng đá màu xám nếu ô đó bị khóa (Màn 7)
-                if (blockedCells[r][c]) {
-                    g.setColor(Color.DARK_GRAY);
-                    g.fillOval(x + 10, y + 15, CELL_SIZE - 20, CELL_SIZE - 30);
-                }
-
-                // Viền mờ chia ô
-                g.setColor(new Color(0, 100, 0, 80));
-                g.drawRect(x, y, CELL_SIZE, CELL_SIZE);
             }
         }
+    }
+
+    public void setBlockedCell(int row, int col, boolean blocked) {
+        if (!isValidCell(row, col)) throw new IndexOutOfBoundsException("Cell outside board");
+        blockedCells[row][col] = blocked;
+    }
+
+    public boolean isBlocked(int row, int col) {
+        return isValidCell(row, col) && blockedCells[row][col];
+    }
+
+    public void draw(Graphics graphics) {
+        Graphics2D g = (Graphics2D) graphics.create();
+        for (int row = 0; row < ROWS; row++) {
+            for (int col = 0; col < COLS; col++) {
+                int x = getPixelX(col);
+                int y = getPixelY(row);
+                g.setColor((row + col) % 2 == 0 ? new Color(30, 49, 46) : new Color(33, 54, 49));
+                g.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+                g.setColor(new Color(56, 77, 67));
+                g.drawRect(x, y, CELL_SIZE, CELL_SIZE);
+                g.setColor(new Color(37, 61, 53));
+                g.fillRect(x + 12 + (row * 7 + col * 11) % 38, y + 55, 3, 9);
+                g.fillRect(x + 17 + (row * 7 + col * 11) % 38, y + 59, 2, 6);
+                if (blockedCells[row][col]) {
+                    g.setColor(new Color(87, 98, 103));
+                    g.fillRoundRect(x + 13, y + 22, CELL_SIZE - 26, CELL_SIZE - 31, 18, 18);
+                }
+            }
+        }
+        g.dispose();
     }
 
     public void resetGrid() {
