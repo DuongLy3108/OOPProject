@@ -1,8 +1,0 @@
-Tool: built-in image_gen.imagegen
-Date: 2026-12-02
-Reference: user's attached three-tier knight concept image.
-Project asset: src/res/heroes/knight-tiers.png
-Transparent background requested and alpha verified. Generated atlas copied unchanged.
-
-Exact prompt:
-Use case: identity-preserve / game sprite asset extraction. Input image is the character reference. Create ONE production sprite atlas PNG for this Java pixel-art game, with REAL transparent alpha background. Exactly THREE sword knight sprites in a SINGLE HORIZONTAL ROW in three equal-width cells, ordered level 1,2,3 left to right. Preserve the reference knight designs closely: first blue steel armor gold headband/helmet trim and GREEN scarf/cape; second stronger blue steel armor red/orange horned gold helmet and RED cape; third ornate dark navy samurai-like armor, large gold V-shaped helmet crests, gold trim and white cuffs, blue/gold sword. All three full-body 3/4 front view FACING RIGHT, sword held to right, consistent feet baseline at 85% canvas height, consistent humanoid body height (helmet can taller tier3), consistent pixel scale. Compact chibi game sprites, hard square pixel clusters, clean dark outline, limited palette, crisp blue/white highlights. Provide generous transparent padding and clear separation so exactly equal horizontal thirds can be used individually. Only characters and their gear. REMOVE ALL TEXT, level labels, arrows, UI, ground, drop shadows and backgrounds. Do not draw checkerboard transparency, gradient, scenery, or extra copies. Approximate landscape canvas 1536x768, with each entire sprite well within its own equal-width cell, no cropping. This asset will be displayed at about64px high so keep strong readable silhouette.
