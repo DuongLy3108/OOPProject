@@ -90,6 +90,8 @@ public class LeadKnight extends Hero implements IMoveable {
     }
 
     public boolean isMoving() { return moving && !isDead(); }
+    public int getTargetCenterX() { return (int) Math.round(targetX + width / 2.0); }
+    public int getTargetCenterY() { return (int) Math.round(targetY + height / 2.0); }
 
     @Override
     public void setX(int x) {

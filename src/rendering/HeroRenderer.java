@@ -4,8 +4,11 @@ import base.Hero;
 import entities.heroes.Archer;
 import entities.heroes.HeroState;
 import entities.heroes.LeadKnight;
+import entities.heroes.Mage;
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -19,6 +22,7 @@ import javax.imageio.ImageIO;
 public final class HeroRenderer {
     private static final BufferedImage[] KNIGHTS = loadTiers();
     private static final BufferedImage ARCHER = trim(load("/res/archer.png"));
+    private static final BufferedImage MAGE = trim(load("/res/heroes/mage.png"));
     private static final Color GOLD = new Color(246, 204, 115);
     private static final Color HEALTH = new Color(100, 214, 166);
     private HeroRenderer() { }
@@ -40,7 +44,9 @@ public final class HeroRenderer {
             int bob = state == HeroState.MOVING
                     ? (int) Math.round(Math.sin(hero.getAnimationTick() * .45) * 2) : 0;
             int lunge = state == HeroState.ATTACKING ? (hero.isFacingRight() ? 4 : -4) : 0;
-            BufferedImage sprite = hero instanceof Archer ? ARCHER : KNIGHTS[hero.getLevel() - 1];
+            BufferedImage sprite = hero instanceof Archer ? ARCHER
+                    : hero instanceof Mage ? MAGE
+                    : KNIGHTS[hero.getLevel() - 1];
             if (sprite != null) {
                 double scale = Math.min(70.0 / sprite.getWidth(), (leader ? 70.0 : 61.0) / sprite.getHeight());
                 int w = Math.max(1, (int) Math.round(sprite.getWidth() * scale));
@@ -49,11 +55,18 @@ public final class HeroRenderer {
                 g.drawImage(sprite, hero.isFacingRight() ? cx - w / 2 + lunge : cx + w / 2 + lunge,
                         feet - h + bob, hero.isFacingRight() ? w : -w, h, null);
             } else drawFallback(g, cx + lunge, feet + bob, hero.getLevel());
-            if (state == HeroState.ATTACKING && !(hero instanceof Archer)) {
+            if (state == HeroState.ATTACKING && !(hero instanceof Archer) && !(hero instanceof Mage)) {
                 g.setColor(new Color(250, 228, 161, 190));
                 g.setStroke(new BasicStroke(3));
                 g.drawArc(hero.isFacingRight() ? cx + 10 : cx - 54, feet - 54,
                         44, 46, hero.isFacingRight() ? -70 : 110, 140);
+            } else if (state == HeroState.ATTACKING && hero instanceof Mage) {
+                int orbX = hero.isFacingRight() ? cx + 20 : cx - 28;
+                int orbY = feet - 38;
+                g.setColor(new Color(172, 118, 255, 165));
+                g.fillOval(orbX - 5, orbY - 5, 18, 18);
+                g.setColor(new Color(130, 235, 255, 220));
+                g.fillOval(orbX, orbY, 8, 8);
             }
             if (state == HeroState.HURT) {
                 g.setColor(new Color(255, 119, 119, 200));
@@ -77,13 +90,46 @@ public final class HeroRenderer {
 
     public static void drawTierIcon(Graphics2D graphics, int tier, int x, int y, int size) {
         BufferedImage sprite = KNIGHTS[Math.max(0, Math.min(2, tier - 1))];
+        drawScaledSprite(graphics, sprite, x, y, size);
+    }
+
+    public static void drawCardPortrait(Graphics2D graphics, String type, int x, int y, int size) {
+        BufferedImage sprite = spriteForType(type);
+        drawScaledSprite(graphics, sprite, x, y, size);
+    }
+
+    public static void drawPlacementGhost(Graphics2D graphics, String type, int x, int y, int size, float alpha) {
+        BufferedImage sprite = spriteForType(type);
+        if (sprite == null) return;
+        Graphics2D g = (Graphics2D) graphics.create();
+        try {
+            Composite before = g.getComposite();
+            g.setComposite(AlphaComposite.SrcOver.derive(alpha));
+            drawScaledSprite(g, sprite, x, y, size);
+            g.setComposite(before);
+        } finally {
+            g.dispose();
+        }
+    }
+
+    private static BufferedImage spriteForType(String type) {
+        if ("ARCHER".equalsIgnoreCase(type)) return ARCHER;
+        if ("MAGE".equalsIgnoreCase(type)) return MAGE;
+        return KNIGHTS[0];
+    }
+
+    private static void drawScaledSprite(Graphics2D graphics, BufferedImage sprite, int x, int y, int size) {
         if (sprite == null) return;
         double scale = Math.min((double) size / sprite.getWidth(), (double) size / sprite.getHeight());
-        int w = (int) Math.round(sprite.getWidth() * scale), h = (int) Math.round(sprite.getHeight() * scale);
+        int w = Math.max(1, (int) Math.round(sprite.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(sprite.getHeight() * scale));
         Graphics2D g = (Graphics2D) graphics.create();
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g.drawImage(sprite, x + (size - w) / 2, y + size - h, w, h, null);
-        g.dispose();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(sprite, x + (size - w) / 2, y + size - h, w, h, null);
+        } finally {
+            g.dispose();
+        }
     }
 
     private static void drawFallback(Graphics2D g, int cx, int feet, int tier) {

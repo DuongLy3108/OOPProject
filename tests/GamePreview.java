@@ -18,10 +18,12 @@ public final class GamePreview {
         SwingUtilities.invokeAndWait(() -> {
             GamePanel panel = new GamePanel();
             panel.setSize(panel.getPreferredSize());
-            panel.getWorld().placeWarrior(2, 2);
-            panel.getWorld().upgradeLead();
+            panel.getWorld().placeMage(1, 1);
             panel.getWorld().moveLeadTo(490, 330);
             for (int tick = 0; tick < 360; tick++) panel.updateLogic();
+            panel.getWorld().placeArcher(2, 1);
+            panel.getWorld().placeWarrior(3, 2);
+            for (int tick = 0; tick < 120; tick++) panel.updateLogic();
             BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_ARGB);
             Graphics2D graphics = image.createGraphics();
             try {

@@ -5,6 +5,7 @@ import base.Monster;
 import base.Projectile;
 import entities.heroes.Archer;
 import entities.heroes.LeadKnight;
+import entities.heroes.Mage;
 import java.awt.Rectangle;
 import java.util.List;
 
@@ -26,6 +27,7 @@ public class CollisionManager {
                 hero.setFacingRight(target.getX() + target.getWidth() / 2 >= hero.getX() + hero.getWidth() / 2);
             }
             if (hero instanceof Archer archer) entities.addProjectiles(archer.fireAt(target));
+            else if (hero instanceof Mage mage) entities.addProjectiles(mage.fireAt(target));
             else hero.tryAttack(target);
         }
     }

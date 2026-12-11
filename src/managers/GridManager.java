@@ -40,6 +40,18 @@ public class GridManager {
 
     public int getPixelX(int col) { return GRID_START_X + col * CELL_SIZE; }
     public int getPixelY(int row) { return GRID_START_Y + row * CELL_SIZE; }
+    public int getCellCenterX(int col) { return getPixelX(col) + CELL_SIZE / 2; }
+    public int getCellCenterY(int row) { return getPixelY(row) + CELL_SIZE / 2; }
+
+    public int clampColFromX(int pixelX) {
+        int col = Math.floorDiv(pixelX - GRID_START_X, CELL_SIZE);
+        return Math.max(0, Math.min(COLS - 1, col));
+    }
+
+    public int clampRowFromY(int pixelY) {
+        int row = Math.floorDiv(pixelY - GRID_START_Y, CELL_SIZE);
+        return Math.max(0, Math.min(ROWS - 1, row));
+    }
 
     public Hero getHeroAt(int row, int col) {
         if (!isValidCell(row, col)) return null;

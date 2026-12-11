@@ -18,6 +18,11 @@ public record HeroStats(int maxHp, int damage, int cooldownTicks, double moveSpe
         new HeroStats(100, 18, 66, 0, 800, 10),
         new HeroStats(140, 27, 57, 0, 800, 0)
     };
+    private static final HeroStats[] MAGE = {
+        new HeroStats(65, 25, 135, 0, 800, 6),
+        new HeroStats(95, 38, 120, 0, 800, 10),
+        new HeroStats(130, 56, 105, 0, 800, 0)
+    };
 
     public HeroStats {
         if (maxHp <= 0 || damage < 0 || cooldownTicks <= 0 || !Double.isFinite(moveSpeed)
@@ -29,6 +34,7 @@ public record HeroStats(int maxHp, int damage, int cooldownTicks, double moveSpe
     public static HeroStats knight(int tier) { return at(KNIGHT, tier); }
     public static HeroStats warrior(int tier) { return at(WARRIOR, tier); }
     public static HeroStats archer(int tier) { return at(ARCHER, tier); }
+    public static HeroStats mage(int tier) { return at(MAGE, tier); }
 
     private static HeroStats at(HeroStats[] tiers, int tier) {
         if (tier < 1 || tier > 3) {

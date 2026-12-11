@@ -5,9 +5,11 @@ import base.Monster;
 import core.GamePanel;
 import entities.heroes.Archer;
 import entities.heroes.LeadKnight;
+import entities.heroes.Mage;
 import entities.heroes.Warrior;
 import entities.monsters.TrainingMonster;
 import entities.projectiles.Arrow;
+import entities.projectiles.MagicBall;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
@@ -52,6 +54,9 @@ public final class HeroAcceptanceTest {
             test("one defeated monster awards one reward", HeroAcceptanceTest::killReward);
             test("training waves terminate in victory with rewards counted once", HeroAcceptanceTest::finiteWaves);
             test("input routes movement, purchase and pause commands", HeroAcceptanceTest::inputRouting);
+            test("prince movement snaps to grid cell centers", HeroAcceptanceTest::princeGridSnap);
+            test("mage matches archer range with higher damage and longer cooldown", HeroAcceptanceTest::mageStatsAndCombat);
+            test("drag-and-drop card places hero onto grid cell", HeroAcceptanceTest::dragAndDropPlacement);
             test("the screen renders headlessly from the classpath", HeroAcceptanceTest::renderSmoke);
         });
         if (!failures.isEmpty()) {
@@ -324,6 +329,15 @@ public final class HeroAcceptanceTest {
         try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/archer.png")) {
             check(resource != null && ImageIO.read(resource) != null, "classpath image cannot be decoded");
         }
+        try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/heroes/mage.png")) {
+            BufferedImage mageImg = resource == null ? null : ImageIO.read(resource);
+            check(mageImg != null && mageImg.getColorModel().hasAlpha(), "mage sprite missing or lacks alpha");
+        }
+        try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/monsters/monsters.png")) {
+            BufferedImage monsterAtlas = resource == null ? null : ImageIO.read(resource);
+            check(monsterAtlas != null && monsterAtlas.getWidth() >= 3 && monsterAtlas.getColorModel().hasAlpha(),
+                    "monster atlas missing or lacks alpha");
+        }
         try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/heroes/knight-tiers.png")) {
             check(resource != null, "knight atlas is missing from the classpath");
             BufferedImage atlas = ImageIO.read(resource);
@@ -397,6 +411,51 @@ public final class HeroAcceptanceTest {
         panel.handleKeyPressed(new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_R, 'R'));
         check(world.getState() == GameState.PLAYING && world.getEntities().getHeroes().size() == 1,
                 "R did not restart cleanly");
+    }
+
+    private static void princeGridSnap() {
+        GameWorld world = new GameWorld();
+        LeadKnight prince = world.getLeadKnight();
+        world.moveLeadTo(295, 225); // falls inside row 1, col 3 -> center (320, 240)
+        for (int i = 0; i < 300; i++) world.update();
+        check(!prince.isMoving(), "prince did not finish snapped movement");
+        int expectedCenterX = world.getGrid().getCellCenterX(3);
+        int expectedCenterY = world.getGrid().getCellCenterY(1);
+        check(prince.getX() + prince.getWidth() / 2 == expectedCenterX
+                && prince.getY() + prince.getHeight() / 2 == expectedCenterY,
+                "prince did not stop centered inside target grid cell");
+    }
+
+    private static void mageStatsAndCombat() {
+        Archer archer = new Archer(100, 200);
+        Mage mage = new Mage(100, 200);
+        check(mage.getReach() == archer.getReach(), "mage range must match archer");
+        check(mage.getDamage() > archer.getDamage(), "mage damage must exceed archer");
+        check(mage.getCooldown() > archer.getCooldown(), "mage cooldown must be longer than archer");
+        Monster target = TrainingMonster.giant(500, 200);
+        int hp = target.getHp();
+        MagicBall ball = mage.fireAt(target);
+        check(ball != null && target.getHp() == hp, "mage projectile failed or dealt instant damage");
+        check(mage.fireAt(target) == null, "mage bypassed cooldown");
+        check(ball.getDamage() == mage.getDamage(), "magic ball lost mage damage");
+        GameWorld world = new GameWorld();
+        check(world.placeMage(1, 1) && world.getGrid().getHeroAt(1, 1) instanceof Mage,
+                "world failed to place mage");
+    }
+
+    private static void dragAndDropPlacement() {
+        GamePanel panel = new GamePanel();
+        GameWorld world = panel.getWorld();
+        // Press on Mage card (x=350, y=50), drag to cell (2, 2), release
+        panel.handleMousePressed(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, 0, 0,
+                350, 50, 1, false, MouseEvent.BUTTON1));
+        int dropX = GridManager.GRID_START_X + 2 * GridManager.CELL_SIZE + 40;
+        int dropY = GridManager.GRID_START_Y + 2 * GridManager.CELL_SIZE + 40;
+        panel.handleMouseDragged(new MouseEvent(panel, MouseEvent.MOUSE_DRAGGED, 0, 0,
+                dropX, dropY, 1, false, MouseEvent.BUTTON1));
+        panel.handleMouseReleased(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, 0, 0,
+                dropX, dropY, 1, false, MouseEvent.BUTTON1));
+        check(world.getGrid().getHeroAt(2, 2) instanceof Mage, "drag-and-drop did not deploy Mage");
     }
 
     private static void test(String name, Check action) {

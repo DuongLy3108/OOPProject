@@ -4,6 +4,7 @@ import base.Hero;
 import base.Monster;
 import entities.heroes.Archer;
 import entities.heroes.LeadKnight;
+import entities.heroes.Mage;
 import entities.heroes.Warrior;
 import entities.monsters.TrainingMonster;
 import java.awt.Rectangle;
@@ -38,7 +39,9 @@ public class GameWorld {
     public void restart() {
         entities.clearAll();
         grid.resetGrid();
-        leadKnight = new LeadKnight(100, 300);
+        int startX = grid.getCellCenterX(0) - 20;
+        int startY = grid.getCellCenterY(2) - 22;
+        leadKnight = new LeadKnight(startX, startY);
         leadKnight.setWorldBounds(new Rectangle(PLAY_AREA));
         entities.setMainCharacter(leadKnight);
         state = GameState.PLAYING;
@@ -49,7 +52,7 @@ public class GameWorld {
         spawnedInWave = 0;
         globalSpawnCount = 0;
         spawnTimer = 180;
-        notice = "Right-click to move. Your knight attacks nearby enemies automatically.";
+        notice = "Drag unit cards onto grass cells (or press 1/2/3). Right-click or WASD moves the Prince to a cell.";
     }
 
     public void update() {
@@ -119,11 +122,32 @@ public class GameWorld {
 
     public void moveLeadTo(int x, int y) {
         if (state != GameState.PLAYING || leadKnight.isDead()) return;
-        leadKnight.setMoveTarget(x, y);
+        int row = grid.clampRowFromY(y);
+        int col = grid.clampColFromX(x);
+        moveLeadToCell(row, col);
+    }
+
+    public void moveLeadToCell(int row, int col) {
+        if (state != GameState.PLAYING || leadKnight.isDead()) return;
+        int clampedRow = Math.max(0, Math.min(GridManager.ROWS - 1, row));
+        int clampedCol = Math.max(0, Math.min(GridManager.COLS - 1, col));
+        if (grid.isBlocked(clampedRow, clampedCol)) {
+            notice = "That cell is blocked.";
+            return;
+        }
+        leadKnight.setMoveTarget(grid.getCellCenterX(clampedCol), grid.getCellCenterY(clampedRow));
+    }
+
+    public void moveLeadByCell(int dRow, int dCol) {
+        if (state != GameState.PLAYING || leadKnight.isDead()) return;
+        int curRow = grid.clampRowFromY(leadKnight.getTargetCenterY());
+        int curCol = grid.clampColFromX(leadKnight.getTargetCenterX());
+        moveLeadToCell(curRow + dRow, curCol + dCol);
     }
 
     public boolean placeWarrior(int row, int col) { return placeSupport(new Warrior(0, 0), row, col); }
     public boolean placeArcher(int row, int col) { return placeSupport(new Archer(0, 0), row, col); }
+    public boolean placeMage(int row, int col) { return placeSupport(new Mage(0, 0), row, col); }
 
     private boolean placeSupport(Hero hero, int row, int col) {
         if (state != GameState.PLAYING) return false;

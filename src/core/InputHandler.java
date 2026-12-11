@@ -26,10 +26,16 @@ public class InputHandler extends MouseAdapter implements KeyListener {
         }
     }
 
+    @Override public void mouseReleased(MouseEvent event) {
+        if (panel != null) panel.handleMouseReleased(event);
+    }
+
     @Override public void mouseMoved(MouseEvent event) {
         if (panel != null) panel.handleMouseMoved(event.getPoint());
     }
-    @Override public void mouseDragged(MouseEvent event) { mouseMoved(event); }
+    @Override public void mouseDragged(MouseEvent event) {
+        if (panel != null) panel.handleMouseDragged(event);
+    }
     @Override public void mouseExited(MouseEvent event) {
         if (panel != null) panel.handleMouseMoved(null);
     }
