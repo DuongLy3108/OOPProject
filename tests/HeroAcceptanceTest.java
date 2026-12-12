@@ -3,10 +3,12 @@ package tests;
 import base.Hero;
 import base.Monster;
 import core.GamePanel;
+import entities.currency.GoldCoin;
 import entities.heroes.Archer;
 import entities.heroes.LeadKnight;
 import entities.heroes.Mage;
 import entities.heroes.Warrior;
+import entities.monsters.DemonLord;
 import entities.monsters.TrainingMonster;
 import entities.projectiles.Arrow;
 import entities.projectiles.MagicBall;
@@ -56,8 +58,12 @@ public final class HeroAcceptanceTest {
             test("input routes movement, purchase and pause commands", HeroAcceptanceTest::inputRouting);
             test("prince movement snaps to grid cell centers", HeroAcceptanceTest::princeGridSnap);
             test("mage matches archer range with higher damage and longer cooldown", HeroAcceptanceTest::mageStatsAndCombat);
+            test("mage projectile slows target and deals splash damage", HeroAcceptanceTest::mageFrostSlowAndSplash);
+            test("lead knight picks up collectible gold coins", HeroAcceptanceTest::goldCoinPickup);
+            test("campaign flows from comic cutscene through stages 1, 2, 3 and boss defeat", HeroAcceptanceTest::campaignFlowAndBoss);
             test("drag-and-drop card places hero onto grid cell", HeroAcceptanceTest::dragAndDropPlacement);
             test("the screen renders headlessly from the classpath", HeroAcceptanceTest::renderSmoke);
+            test("campaign cutscene, dialogues, and all 3 stages render cleanly", HeroAcceptanceTest::campaignRenderSmoke);
         });
         if (!failures.isEmpty()) {
             throw new AssertionError(failures.size() + " failed / " + (passed + failures.size())
@@ -326,8 +332,16 @@ public final class HeroAcceptanceTest {
     }
 
     private static void renderSmoke() throws Exception {
-        try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/archer.png")) {
+        try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/heroes/archer.png")) {
             check(resource != null && ImageIO.read(resource) != null, "classpath image cannot be decoded");
+        }
+        try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/heroes/princess.png")) {
+            BufferedImage princessImg = resource == null ? null : ImageIO.read(resource);
+            check(princessImg != null && princessImg.getColorModel().hasAlpha(), "princess sprite missing or lacks alpha");
+        }
+        try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/monsters/boss.png")) {
+            BufferedImage bossImg = resource == null ? null : ImageIO.read(resource);
+            check(bossImg != null && bossImg.getColorModel().hasAlpha(), "boss sprite missing or lacks alpha");
         }
         try (InputStream resource = HeroAcceptanceTest.class.getResourceAsStream("/res/heroes/mage.png")) {
             BufferedImage mageImg = resource == null ? null : ImageIO.read(resource);
@@ -456,6 +470,150 @@ public final class HeroAcceptanceTest {
         panel.handleMouseReleased(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, 0, 0,
                 dropX, dropY, 1, false, MouseEvent.BUTTON1));
         check(world.getGrid().getHeroAt(2, 2) instanceof Mage, "drag-and-drop did not deploy Mage");
+    }
+
+    private static void mageFrostSlowAndSplash() {
+        EntityManager entities = new EntityManager();
+        Monster primary = TrainingMonster.giant(400, 200);
+        Monster nearby = TrainingMonster.giant(430, 220);
+        Monster far = TrainingMonster.giant(700, 200);
+        entities.addMonster(primary);
+        entities.addMonster(nearby);
+        entities.addMonster(far);
+
+        MagicBall ball = new MagicBall(400, 205, 25, true);
+        entities.addProjectiles(ball);
+        int primaryHp = primary.getHp();
+        int nearbyHp = nearby.getHp();
+        int farHp = far.getHp();
+
+        new CollisionManager().update(entities);
+        check(!ball.isActive(), "magic ball must deactivate on hit");
+        check(primary.getHp() == primaryHp - 25, "primary target did not take full mage damage");
+        check(nearby.getHp() == nearbyHp - ball.getSplashDamage(), "nearby target did not take splash damage");
+        check(far.getHp() == farHp, "far target took out-of-range splash damage");
+        check(primary.isSlowed() && nearby.isSlowed() && !far.isSlowed(), "frost slow did not apply within splash radius");
+
+        int beforeX = primary.getX();
+        for (int t = 0; t < 10; t++) primary.update();
+        int slowedDist = beforeX - primary.getX();
+        check(slowedDist == 5, "slowed speed-1 monster should move 0.5 px/tick (5 px in 10 ticks), moved " + slowedDist);
+    }
+
+    private static void goldCoinPickup() {
+        GameWorld world = new GameWorld();
+        int startGold = world.getGold();
+        LeadKnight knight = world.getLeadKnight();
+        GoldCoin coin = new GoldCoin(knight.getX(), knight.getY(), 3);
+        world.getEntities().addCollectible(coin);
+        world.update();
+        check(coin.isCollected(), "gold coin was not collected by lead knight");
+        check(world.getGold() == startGold + 3, "gold coin did not award gold");
+    }
+
+    private static void campaignFlowAndBoss() {
+        GameWorld world = new GameWorld();
+        world.startCampaign();
+        check(world.getState() == GameState.CUTSCENE, "campaign must start in comic cutscene");
+        for (int i = 0; i < GameWorld.CUTSCENE_PANELS; i++) {
+            world.advanceCutscene();
+        }
+        // Should now be Stage 1 intro dialogue (Thủ Lĩnh)
+        check(world.getState() == GameState.DIALOGUE && world.getCurrentStage().stageNumber() == 1,
+                "cutscene did not transition to Stage 1 intro dialogue");
+        check(world.getCurrentDialogue() != null && "LEAD".equals(world.getCurrentDialogue().speakerKey()),
+                "Stage 1 intro speaker mismatch");
+        world.advanceDialogue();
+        check(world.getState() == GameState.PLAYING, "Stage 1 did not enter PLAYING after dialogue");
+
+        // Clear Stage 1 waves
+        for (int tick = 0; tick < 8000 && world.getState() == GameState.PLAYING; tick++) {
+            for (Monster m : world.getEntities().getMonsters()) {
+                if (!m.isDead()) m.takeDamage(m.getMaxHp());
+            }
+            world.update();
+        }
+        check(world.getState() == GameState.DIALOGUE && world.isDialogueOutro(),
+                "Stage 1 clear did not trigger outro dialogue");
+        check("ARCHER".equals(world.getCurrentDialogue().speakerKey()), "Stage 1 outro speaker mismatch");
+        world.advanceDialogue();
+
+        // Now Stage 2 intro dialogue (Pháp Sư)
+        check(world.getState() == GameState.DIALOGUE && world.getCurrentStage().stageNumber() == 2,
+                "Stage 1 outro did not transition to Stage 2");
+        check("MAGE".equals(world.getCurrentDialogue().speakerKey()), "Stage 2 intro speaker mismatch");
+        world.advanceDialogue();
+        check(world.getState() == GameState.PLAYING, "Stage 2 did not start PLAYING");
+
+        boolean sawMiniBoss = false;
+        for (int tick = 0; tick < 10000 && world.getState() == GameState.PLAYING; tick++) {
+            for (Monster m : world.getEntities().getMonsters()) {
+                if (m instanceof TrainingMonster tm && tm.isMiniBoss()) sawMiniBoss = true;
+                if (!m.isDead()) m.takeDamage(m.getMaxHp());
+            }
+            world.update();
+        }
+        check(sawMiniBoss, "Stage 2 did not spawn the Giant Mini-Boss");
+        check(world.getState() == GameState.DIALOGUE && world.isDialogueOutro(),
+                "Stage 2 clear did not trigger outro dialogue");
+        check("WARRIOR".equals(world.getCurrentDialogue().speakerKey()), "Stage 2 outro speaker mismatch");
+        world.advanceDialogue();
+
+        // Now Stage 3 intro dialogues (Chúa Quỷ -> Công Chúa)
+        check(world.getState() == GameState.DIALOGUE && world.getCurrentStage().stageNumber() == 3,
+                "Stage 2 outro did not transition to Stage 3");
+        check("BOSS".equals(world.getCurrentDialogue().speakerKey()), "Stage 3 first speaker must be Demon Lord");
+        world.advanceDialogue();
+        check("PRINCESS".equals(world.getCurrentDialogue().speakerKey()), "Stage 3 second speaker must be Princess");
+        world.advanceDialogue();
+        check(world.getState() == GameState.PLAYING && world.getBoss() != null,
+                "Stage 3 did not enter PLAYING with DemonLord boss");
+
+        // Verify DemonLord 10-second summon cadence (first summon at 180 ticks, then every 600 ticks)
+        DemonLord boss = world.getBoss();
+        int initialMonsters = world.getEntities().getMonsters().size();
+        for (int t = 0; t < 200; t++) world.update();
+        check(world.getEntities().getMonsters().size() > initialMonsters,
+                "DemonLord did not summon initial wave of monsters");
+        int countAfterFirst = world.getEntities().getMonsters().size();
+        for (int t = 0; t < 610; t++) world.update();
+        check(world.getEntities().getMonsters().size() > countAfterFirst,
+                "DemonLord did not summon again after 10 seconds");
+
+        // Defeat boss -> frees Princess -> final Princess dialogue -> VICTORY
+        boss.takeDamage(boss.getMaxHp());
+        world.update();
+        check(world.isPrincessFreed(), "Princess was not freed when Boss HP reached 0");
+        check(world.getState() == GameState.DIALOGUE && world.isDialogueOutro(),
+                "Boss defeat did not trigger final Princess dialogue");
+        check("PRINCESS".equals(world.getCurrentDialogue().speakerKey()), "Ending speaker must be Princess");
+        world.advanceDialogue();
+        check(world.getState() == GameState.VICTORY, "Final dialogue did not conclude in VICTORY");
+    }
+
+    private static void campaignRenderSmoke() {
+        GamePanel panel = new GamePanel();
+        panel.setSize(panel.getPreferredSize());
+        panel.startCampaign();
+        BufferedImage img = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            // Render Cutscene
+            panel.paint(g);
+            // Render Stage 1 Dialogue & Stage 1 Battlefield
+            panel.getWorld().skipCutscene();
+            panel.paint(g);
+            panel.getWorld().advanceDialogue();
+            panel.paint(g);
+            // Render Stage 2 Gate
+            panel.getWorld().startStage(2, false);
+            panel.paint(g);
+            // Render Stage 3 Dungeon + Boss + Princess Cage
+            panel.getWorld().startStage(3, false);
+            panel.paint(g);
+        } finally {
+            g.dispose();
+        }
     }
 
     private static void test(String name, Check action) {

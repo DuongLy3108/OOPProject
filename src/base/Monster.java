@@ -9,6 +9,8 @@ public abstract class Monster extends Entity implements IMoveable {
     protected int goldReward;
     protected boolean isManaCarrier;
     protected boolean attacking = false;
+    private int slowTicks = 0;
+    private double slowMoveAccumulator = 0.0;
 
     public Monster (int x, int y, int width, int height, int hp, int damage, double cooldown, AttackRange range, int speed, int goldReward, boolean isManaCarrier) {
         super (x, y, width, height, hp, damage, cooldown, range);
@@ -20,13 +22,33 @@ public abstract class Monster extends Entity implements IMoveable {
     @Override
     public void update() {
         super.update();
+        if (slowTicks > 0) { slowTicks--; }
         if (!isDead() && !attacking) { move(); }
     }
 
     @Override
     public void move() {
-        if (!isDead() && !attacking) { this.x -= speed; }
+        if (!isDead() && !attacking) {
+            if (slowTicks > 0) {
+                slowMoveAccumulator += speed * 0.5;
+                int step = (int) slowMoveAccumulator;
+                slowMoveAccumulator -= step;
+                this.x -= step;
+            } else {
+                slowMoveAccumulator = 0.0;
+                this.x -= speed;
+            }
+        }
     }
+
+    public void applySlow(int durationTicks) {
+        if (!isDead() && durationTicks > 0) {
+            this.slowTicks = Math.max(this.slowTicks, durationTicks);
+        }
+    }
+
+    public boolean isSlowed() { return slowTicks > 0; }
+    public int getSlowTicks() { return slowTicks; }
 
     public Rectangle getAttackRangeBox() {
         if (this.range == AttackRange.MELEE) {

@@ -1,5 +1,5 @@
 package managers;
 
 public enum GameState {
-    MENU, PLAYING, PAUSED, VICTORY, GAME_OVER;
+    MENU, CUTSCENE, DIALOGUE, PLAYING, PAUSED, VICTORY, GAME_OVER;
 }

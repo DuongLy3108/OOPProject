@@ -5,6 +5,7 @@ import entities.heroes.Archer;
 import entities.heroes.HeroState;
 import entities.heroes.LeadKnight;
 import entities.heroes.Mage;
+import entities.heroes.Warrior;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -21,7 +22,7 @@ import javax.imageio.ImageIO;
 /** Cached classpath sprites; gameplay bounds are independent of the art. */
 public final class HeroRenderer {
     private static final BufferedImage[] KNIGHTS = loadTiers();
-    private static final BufferedImage ARCHER = trim(load("/res/archer.png"));
+    private static final BufferedImage ARCHER = trim(load("/res/heroes/archer.png"));
     private static final BufferedImage MAGE = trim(load("/res/heroes/mage.png"));
     private static final Color GOLD = new Color(246, 204, 115);
     private static final Color HEALTH = new Color(100, 214, 166);
@@ -55,6 +56,16 @@ public final class HeroRenderer {
                 g.drawImage(sprite, hero.isFacingRight() ? cx - w / 2 + lunge : cx + w / 2 + lunge,
                         feet - h + bob, hero.isFacingRight() ? w : -w, h, null);
             } else drawFallback(g, cx + lunge, feet + bob, hero.getLevel());
+            if (hero instanceof Warrior) {
+                int shieldX = hero.isFacingRight() ? cx + 6 + lunge : cx - 18 + lunge;
+                int shieldY = feet - 28 + bob;
+                g.setColor(new Color(88, 128, 178));
+                g.fillRoundRect(shieldX, shieldY, 12, 16, 4, 4);
+                g.setColor(GOLD);
+                g.setStroke(new BasicStroke(1.6f));
+                g.drawRoundRect(shieldX, shieldY, 12, 16, 4, 4);
+                g.drawLine(shieldX + 6, shieldY + 3, shieldX + 6, shieldY + 13);
+            }
             if (state == HeroState.ATTACKING && !(hero instanceof Archer) && !(hero instanceof Mage)) {
                 g.setColor(new Color(250, 228, 161, 190));
                 g.setStroke(new BasicStroke(3));
@@ -150,6 +161,14 @@ public final class HeroRenderer {
             result[i] = trim(atlas.getSubimage(left, 0, right - left, atlas.getHeight()));
         }
         return result;
+    }
+
+    private static BufferedImage loadFirst(String... resources) {
+        for (String r : resources) {
+            BufferedImage img = load(r);
+            if (img != null) return img;
+        }
+        return null;
     }
 
     private static BufferedImage load(String resource) {

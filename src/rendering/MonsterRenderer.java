@@ -47,14 +47,38 @@ public final class MonsterRenderer {
             }
 
             // Health bar cleanly above sprite head
-            int barWidth = monster.isGiant() ? 52 : 38;
+            int barWidth = monster.isMiniBoss() ? 64 : monster.isGiant() ? 52 : 38;
             int barX = cx - barWidth / 2;
             int barY = topY - 9;
             g.setColor(new Color(20, 22, 28, 220));
             g.fillRoundRect(barX - 1, barY - 1, barWidth + 2, 6, 4, 4);
-            g.setColor(monster.isGiant() ? new Color(224, 96, 148) : new Color(226, 92, 96));
+            g.setColor(monster.isMiniBoss() ? new Color(248, 166, 62)
+                    : monster.isGiant() ? new Color(224, 96, 148) : new Color(226, 92, 96));
             int fillW = Math.max(0, (int) Math.round((double) barWidth * monster.getHp() / monster.getMaxHp()));
             g.fillRoundRect(barX, barY, fillW, 4, 3, 3);
+
+            if (monster.isMiniBoss()) {
+                g.setFont(new java.awt.Font("Segoe UI", java.awt.Font.BOLD, 9));
+                String tag = "MINI-BOSS";
+                int tw = g.getFontMetrics().stringWidth(tag);
+                g.setColor(new Color(24, 16, 12, 210));
+                g.fillRoundRect(cx - tw / 2 - 4, barY - 16, tw + 8, 13, 5, 5);
+                g.setColor(new Color(255, 214, 96));
+                g.drawString(tag, cx - tw / 2, barY - 6);
+            }
+
+            // Frost slow aura when chilled by Mage's MagicBall
+            if (monster.isSlowed()) {
+                g.setColor(new Color(120, 220, 255, 65));
+                g.fillOval(cx - shadowW / 2 - 4, feet - 14, shadowW + 8, 18);
+                g.setColor(new Color(175, 240, 255, 210));
+                int spX = cx + (int) Math.round(Math.sin(animationTick * 0.25) * 14);
+                int spY = topY + 10 + (animationTick % 12);
+                g.drawLine(spX - 3, spY, spX + 3, spY);
+                g.drawLine(spX, spY - 3, spX, spY + 3);
+                // Small blue frost indicator bar above HP bar
+                g.fillRoundRect(barX, barY - 4, Math.max(4, (int) Math.round(barWidth * Math.min(1.0, monster.getSlowTicks() / 180.0))), 2, 2, 2);
+            }
         } finally {
             g.dispose();
         }

@@ -7,10 +7,12 @@ import javax.swing.SwingUtilities;
 
 public final class Main {
     private Main() { }
+
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            JFrame window = new JFrame("Kingdom of Light - Knight Trial");
+            JFrame window = new JFrame("Kingdom of Freedom");
             GamePanel panel = new GamePanel();
+            panel.startCampaign();
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.setResizable(false);
             window.setContentPane(panel);

@@ -6,14 +6,16 @@ import base.Projectile;
 import entities.heroes.Archer;
 import entities.heroes.LeadKnight;
 import entities.heroes.Mage;
+import entities.projectiles.MagicBall;
 import java.awt.Rectangle;
 import java.util.List;
+import rendering.VisualEffect;
 
 /** Selects targets once per simulation tick; entities own their cooldown gate. */
 public class CollisionManager {
     public void update(EntityManager entities) {
         if (entities == null) return;
-        checkProjectileVsMonster(entities.getProjectiles(), entities.getMonsters());
+        checkProjectileVsMonster(entities, entities.getProjectiles(), entities.getMonsters());
         checkHeroVsMonster(entities);
         checkMonsterVsHero(entities.getMonsters(), entities.getHeroes());
     }
@@ -56,7 +58,7 @@ public class CollisionManager {
         return heroRow == monsterRow;
     }
 
-    private void checkProjectileVsMonster(List<Projectile> projectiles, List<Monster> monsters) {
+    private void checkProjectileVsMonster(EntityManager entities, List<Projectile> projectiles, List<Monster> monsters) {
         for (Projectile projectile : projectiles) {
             if (!projectile.isActive()) continue;
             Monster hit = null;
@@ -66,6 +68,25 @@ public class CollisionManager {
             }
             if (hit != null) {
                 hit.takeDamage(projectile.getDamage());
+                if (projectile instanceof MagicBall magicBall) {
+                    hit.applySlow(magicBall.getSlowDurationTicks());
+                    int impactX = hit.getX() + hit.getWidth() / 2;
+                    int impactY = hit.getY() + hit.getHeight() / 2;
+                    int radiusSq = magicBall.getSplashRadius() * magicBall.getSplashRadius();
+                    int splashDamage = magicBall.getSplashDamage();
+                    for (Monster other : monsters) {
+                        if (other == hit || other.isDead()) continue;
+                        int ox = other.getX() + other.getWidth() / 2;
+                        int oy = other.getY() + other.getHeight() / 2;
+                        int dx = ox - impactX;
+                        int dy = oy - impactY;
+                        if (dx * dx + dy * dy <= radiusSq) {
+                            other.takeDamage(splashDamage);
+                            other.applySlow(magicBall.getSlowDurationTicks());
+                        }
+                    }
+                    entities.addEffect(VisualEffect.frostBurst(impactX, impactY, magicBall.getSplashRadius()));
+                }
                 projectile.deactivate();
             }
         }
