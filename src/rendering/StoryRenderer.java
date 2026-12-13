@@ -11,58 +11,62 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import javax.imageio.ImageIO;
 import managers.CampaignStage;
 import managers.GameWorld;
 
-/**
- * Renders the opening 4-panel comic cutscene, RPG dialogue boxes with character portraits,
- * Final Boss HP bar, and wave/event banners.
- */
 public final class StoryRenderer {
     private static final Color GOLD = new Color(246, 204, 96);
     private static final Color TEXT = new Color(246, 239, 224);
     private static final Color MUTED = new Color(202, 190, 168);
 
+    private static final BufferedImage[] CUTSCENE_PANELS = {
+            load("/res/ui/cutscene-1.png"),
+            load("/res/ui/cutscene-2.png"),
+            load("/res/ui/cutscene-3.png"),
+            load("/res/ui/cutscene-4.png")
+    };
+
     private static final String[] PANEL_CAPTIONS = {
-        "1. Vương quốc Ánh Sáng đang yên bình dưới ánh nắng mai...",
-        "2. Chúa Quỷ bất ngờ tập kích, bắt cóc Công chúa về Pháo Đài Bóng Đêm!",
-        "3. Thủ Lĩnh Hiệp Sĩ cùng Chiến Sĩ, Cung Thủ, Pháp Sư lên đường giải cứu!",
-        "4. Điều khiển Thủ Lĩnh nhặt vàng, bố trí đội hình chặn quân bóng tối!"
+            "1. Vương quốc Ánh Sáng đang yên bình dưới ánh nắng mai...",
+            "2. Chúa Quỷ bất ngờ tập kích, bắt cóc Công chúa về Pháo Đài Bóng Đêm!",
+            "3. Thủ Lĩnh Hiệp Sĩ cùng Chiến Sĩ, Cung Thủ, Pháp Sư lên đường giải cứu!",
+            "4. Điều khiển Thủ Lĩnh nhặt vàng, bố trí đội hình chặn quân bóng tối!"
     };
 
     private StoryRenderer() { }
 
     public static void drawComicCutscene(Graphics2D g, int activePanel, int animTick,
                                          Rectangle nextBtn, Rectangle skipBtn, Point pointer) {
-        // Dark comic page backdrop
         g.setPaint(new GradientPaint(0, 0, new Color(28, 22, 34), 0, 600, new Color(16, 14, 22)));
         g.fillRect(0, 0, 800, 600);
 
-        // Header banner
         g.setColor(new Color(56, 38, 28));
         g.fillRoundRect(24, 12, 752, 42, 12, 12);
         g.setColor(GOLD);
         g.setStroke(new BasicStroke(2f));
         g.drawRoundRect(24, 12, 752, 42, 12, 12);
-        drawCentered(g, "VƯƠNG QUỐC ÁNH SÁNG  —  CỐT TRUYỆN MỞ ĐẦU", 39, 18, true, GOLD);
+        drawCentered(g, "KINGDOM OF FREEDOM", 39, 20, true, GOLD);
 
-        // 2x2 Comic Panels
         Rectangle[] panels = {
-            new Rectangle(28, 66, 364, 184),
-            new Rectangle(408, 66, 364, 184),
-            new Rectangle(28, 262, 364, 184),
-            new Rectangle(408, 262, 364, 184)
+                new Rectangle(28, 66, 364, 184),
+                new Rectangle(408, 66, 364, 184),
+                new Rectangle(28, 262, 364, 184),
+                new Rectangle(408, 262, 364, 184)
         };
 
         for (int i = 0; i < panels.length; i++) {
             boolean unlocked = i <= activePanel;
             boolean current = i == activePanel;
-            drawComicPanel(g, panels[i], i, unlocked, current, animTick);
+            drawComicPanel(g, panels[i], i, unlocked, current);
         }
 
-        // Bottom story narration box
         g.setColor(new Color(42, 31, 24, 245));
         g.fillRoundRect(24, 458, 752, 128, 14, 14);
         g.setColor(GOLD);
@@ -81,15 +85,13 @@ public final class StoryRenderer {
             g.drawString(wrapped.get(i), 42, ty + i * 19);
         }
 
-        // Buttons
         String nextLabel = activePanel < 3 ? "Tiếp tục >" : "Vào Màn 1!";
         drawActionButton(g, nextBtn, nextLabel, true, pointer);
         drawActionButton(g, skipBtn, "Bỏ qua >>", false, pointer);
     }
 
     private static void drawComicPanel(Graphics2D g, Rectangle box, int index,
-                                       boolean unlocked, boolean current, int animTick) {
-        // White comic gutter + clipped panel interior
+                                       boolean unlocked, boolean current) {
         g.setColor(current ? new Color(255, 238, 190) : new Color(216, 208, 192));
         g.fillRoundRect(box.x - 3, box.y - 3, box.width + 6, box.height + 6, 10, 10);
 
@@ -105,15 +107,15 @@ public final class StoryRenderer {
                 return;
             }
 
-            switch (index) {
-                case 0 -> drawPanel1Peace(p, box.width, box.height, animTick);
-                case 1 -> drawPanel2Kidnap(p, box.width, box.height, animTick);
-                case 2 -> drawPanel3Assemble(p, box.width, box.height, animTick);
-                case 3 -> drawPanel4Tactics(p, box.width, box.height, animTick);
-                default -> { }
+            BufferedImage panelImg = index >= 0 && index < CUTSCENE_PANELS.length ? CUTSCENE_PANELS[index] : null;
+            if (panelImg != null) {
+                p.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                p.drawImage(panelImg, 0, 0, box.width, box.height, null);
+            } else {
+                p.setColor(new Color(38, 32, 46));
+                p.fillRect(0, 0, box.width, box.height);
             }
 
-            // Comic caption strip at bottom of panel
             p.setColor(new Color(22, 18, 24, 215));
             p.fillRect(0, box.height - 30, box.width, 30);
             p.setColor(GOLD);
@@ -123,119 +125,18 @@ public final class StoryRenderer {
             p.dispose();
         }
 
-        // Bold border for active panel
         g.setColor(current ? GOLD : new Color(30, 22, 20));
         g.setStroke(new BasicStroke(current ? 3.2f : 2.2f));
         g.drawRoundRect(box.x - 1, box.y - 1, box.width + 2, box.height + 2, 8, 8);
-    }
-
-    private static void drawPanel1Peace(Graphics2D g, int w, int h, int tick) {
-        g.setPaint(new GradientPaint(0, 0, new Color(112, 192, 246), 0, h - 40, new Color(214, 238, 255)));
-        g.fillRect(0, 0, w, h);
-        // Sun
-        g.setColor(new Color(255, 224, 96, 130));
-        g.fillOval(282, 12, 54, 54);
-        g.setColor(new Color(255, 228, 102));
-        g.fillOval(292, 22, 34, 34);
-        // Castle silhouette
-        g.setColor(new Color(196, 204, 220));
-        g.fillRect(34, 48, 70, 82);
-        g.fillRect(24, 36, 22, 94);
-        g.fillRect(92, 36, 22, 94);
-        g.setColor(new Color(92, 138, 210));
-        g.fillPolygon(new int[] {20, 35, 50}, new int[] {36, 16, 36}, 3);
-        g.fillPolygon(new int[] {88, 103, 118}, new int[] {36, 16, 36}, 3);
-        // Meadow
-        g.setColor(new Color(96, 174, 68));
-        g.fillRect(0, 118, w, h - 118);
-        // Knight & Princess
-        HeroRenderer.drawTierIcon(g, 1, 146, 76, 56);
-        CharacterArt.drawPrincess(g, 214, 80, 48, 52);
-    }
-
-    private static void drawPanel2Kidnap(Graphics2D g, int w, int h, int tick) {
-        g.setPaint(new GradientPaint(0, 0, new Color(36, 18, 48), 0, h, new Color(86, 24, 46)));
-        g.fillRect(0, 0, w, h);
-        // Lightning bolt
-        g.setColor(new Color(255, 230, 120, 190));
-        g.setStroke(new BasicStroke(2.5f));
-        g.drawPolyline(new int[] {72, 58, 76, 60}, new int[] {10, 42, 46, 82}, 4);
-        // Dark Fortress silhouette on right
-        g.setColor(new Color(26, 18, 34));
-        g.fillRect(256, 34, 96, 120);
-        g.fillPolygon(new int[] {254, 272, 290}, new int[] {34, 10, 34}, 3);
-        g.fillPolygon(new int[] {318, 336, 354}, new int[] {34, 10, 34}, 3);
-        // Comic action burst
-        g.setColor(new Color(235, 76, 82));
-        g.fillRoundRect(16, 14, 98, 24, 12, 12);
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        g.drawString("TẬP KÍCH!!", 28, 30);
-        // Demon Lord + captured Princess
-        int floatY = (int) Math.round(Math.sin(tick * 0.12) * 3);
-        CharacterArt.drawDemonLord(g, 116, 46 + floatY, 72, 78, true, tick);
-        CharacterArt.drawPrincessCage(g, 198, 60 + floatY, 50, 62, false, tick);
-    }
-
-    private static void drawPanel3Assemble(Graphics2D g, int w, int h, int tick) {
-        g.setPaint(new GradientPaint(0, 0, new Color(48, 64, 104), 0, h, new Color(148, 92, 68)));
-        g.fillRect(0, 0, w, h);
-        g.setColor(new Color(74, 124, 58));
-        g.fillRect(0, 116, w, h - 116);
-        // Four heroes lined up
-        HeroRenderer.drawTierIcon(g, 1, 46, 72, 62);
-        HeroRenderer.drawCardPortrait(g, "WARRIOR", 122, 78, 54);
-        HeroRenderer.drawCardPortrait(g, "ARCHER", 188, 78, 54);
-        HeroRenderer.drawCardPortrait(g, "MAGE", 254, 72, 60);
-        // Speech bubble
-        g.setColor(Color.WHITE);
-        g.fillRoundRect(112, 16, 178, 28, 12, 12);
-        g.setColor(new Color(30, 22, 20));
-        g.setStroke(new BasicStroke(1.5f));
-        g.drawRoundRect(112, 16, 178, 28, 12, 12);
-        g.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        g.drawString("Lên đường giải cứu Công chúa!", 120, 34);
-    }
-
-    private static void drawPanel4Tactics(Graphics2D g, int w, int h, int tick) {
-        g.setPaint(new GradientPaint(0, 0, new Color(56, 86, 48), 0, h, new Color(40, 68, 36)));
-        g.fillRect(0, 0, w, h);
-        // Mini grid lines
-        g.setColor(new Color(255, 255, 255, 36));
-        for (int gx = 20; gx < w; gx += 58) g.drawLine(gx, 16, gx, 144);
-        for (int gy = 16; gy <= 144; gy += 42) g.drawLine(20, gy, w - 20, gy);
-        // Heroes & projectiles & coin
-        HeroRenderer.drawCardPortrait(g, "MAGE", 34, 44, 52);
-        HeroRenderer.drawCardPortrait(g, "ARCHER", 98, 84, 50);
-        HeroRenderer.drawTierIcon(g, 2, 164, 58, 56);
-        // Gold coin icon
-        g.setColor(new Color(252, 206, 64));
-        g.fillOval(244, 96, 22, 22);
-        g.setColor(new Color(120, 74, 12));
-        g.setFont(new Font("Segoe UI", Font.BOLD, 10));
-        g.drawString("+2", 248, 111);
-        // Frost orb & arrow streaks
-        g.setColor(new Color(110, 218, 255));
-        g.fillOval(120, 62, 12, 12);
-        g.setColor(new Color(234, 197, 108));
-        g.fillRect(160, 106, 22, 3);
-        // Enemy goblin preview on right
-        g.setColor(new Color(102, 174, 98));
-        g.fillRoundRect(292, 66, 36, 44, 12, 12);
-        g.setColor(new Color(224, 88, 92));
-        g.fillOval(302, 76, 6, 6);
-        g.fillOval(314, 76, 6, 6);
     }
 
     public static void drawDialogueOverlay(Graphics2D g, GameWorld world, Rectangle nextBtn, Point pointer) {
         CampaignStage.DialogueLine line = world.getCurrentDialogue();
         if (line == null) return;
 
-        // Subtle dim over battlefield
         g.setColor(new Color(10, 10, 16, 130));
         g.fillRect(40, 120, 720, 400);
 
-        // Dialogue box anchored near bottom of battlefield
         int bx = 56, by = 374, bw = 688, bh = 136;
         g.setColor(new Color(34, 25, 22, 246));
         g.fillRoundRect(bx, by, bw, bh, 16, 16);
@@ -243,7 +144,6 @@ public final class StoryRenderer {
         g.setStroke(new BasicStroke(2.2f));
         g.drawRoundRect(bx, by, bw, bh, 16, 16);
 
-        // Portrait box
         g.setColor(new Color(54, 40, 32));
         g.fillRoundRect(bx + 14, by + 16, 96, 104, 12, 12);
         g.setColor(new Color(138, 104, 62));
@@ -251,7 +151,6 @@ public final class StoryRenderer {
         g.drawRoundRect(bx + 14, by + 16, 96, 104, 12, 12);
         CharacterArt.drawSpeakerPortrait(g, line.speakerKey(), bx + 22, by + 24, 80);
 
-        // Speaker name pill
         Color speakerColor = switch (line.speakerKey()) {
             case "BOSS" -> new Color(236, 98, 124);
             case "PRINCESS" -> new Color(255, 192, 222);
@@ -268,7 +167,6 @@ public final class StoryRenderer {
             g.drawString(progress, bx + bw - 56, by + 32);
         }
 
-        // Wrapped dialogue text
         g.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         g.setColor(TEXT);
         List<String> lines = wrapText("\"" + line.text() + "\"", g.getFontMetrics(), bw - 148);
@@ -276,13 +174,12 @@ public final class StoryRenderer {
             g.drawString(lines.get(i), bx + 126, by + 60 + i * 21);
         }
 
-        // Continue button
         String btnLabel = world.getDialogueIndex() < world.getDialogueCount() - 1
                 ? "Tiếp tục >"
                 : (world.isDialogueOutro()
-                        ? (world.getCurrentStage() != null && world.getCurrentStage().stageNumber() < 3
-                                ? "Sang Màn tiếp theo >" : "Hoàn thành!")
-                        : "Chiến đấu!");
+                ? (world.getCurrentStage() != null && world.getCurrentStage().stageNumber() < 3
+                ? "Sang Màn tiếp theo >" : "Hoàn thành!")
+                : "Chiến đấu!");
         drawActionButton(g, nextBtn, btnLabel, true, pointer);
     }
 
@@ -375,5 +272,14 @@ public final class StoryRenderer {
         }
         if (!current.isEmpty()) lines.add(current.toString());
         return lines;
+    }
+
+    private static BufferedImage load(String resource) {
+        try (InputStream stream = StoryRenderer.class.getResourceAsStream(resource)) {
+            return stream == null ? null : ImageIO.read(stream);
+        } catch (IOException exception) {
+            System.err.println("Cannot load " + resource + ": " + exception.getMessage());
+            return null;
+        }
     }
 }

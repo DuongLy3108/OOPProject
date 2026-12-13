@@ -19,13 +19,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import javax.imageio.ImageIO;
 
-/** Cached classpath sprites; gameplay bounds are independent of the art. */
 public final class HeroRenderer {
-    private static final BufferedImage[] KNIGHTS = loadTiers();
+    private static final BufferedImage[] KNIGHTS = {
+            trim(load("/res/heroes/knight-tier1.png")),
+            trim(load("/res/heroes/knight-tier2.png")),
+            trim(load("/res/heroes/knight-tier3.png"))
+    };
+    private static final BufferedImage WARRIOR = trim(load("/res/heroes/pawn.png"));
     private static final BufferedImage ARCHER = trim(load("/res/heroes/archer.png"));
     private static final BufferedImage MAGE = trim(load("/res/heroes/mage.png"));
     private static final Color GOLD = new Color(246, 204, 115);
     private static final Color HEALTH = new Color(100, 214, 166);
+
     private HeroRenderer() { }
 
     public static void draw(Graphics graphics, Hero hero) {
@@ -45,7 +50,8 @@ public final class HeroRenderer {
             int bob = state == HeroState.MOVING
                     ? (int) Math.round(Math.sin(hero.getAnimationTick() * .45) * 2) : 0;
             int lunge = state == HeroState.ATTACKING ? (hero.isFacingRight() ? 4 : -4) : 0;
-            BufferedImage sprite = hero instanceof Archer ? ARCHER
+            BufferedImage sprite = hero instanceof Warrior ? WARRIOR
+                    : hero instanceof Archer ? ARCHER
                     : hero instanceof Mage ? MAGE
                     : KNIGHTS[hero.getLevel() - 1];
             if (sprite != null) {
@@ -55,16 +61,8 @@ public final class HeroRenderer {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
                 g.drawImage(sprite, hero.isFacingRight() ? cx - w / 2 + lunge : cx + w / 2 + lunge,
                         feet - h + bob, hero.isFacingRight() ? w : -w, h, null);
-            } else drawFallback(g, cx + lunge, feet + bob, hero.getLevel());
-            if (hero instanceof Warrior) {
-                int shieldX = hero.isFacingRight() ? cx + 6 + lunge : cx - 18 + lunge;
-                int shieldY = feet - 28 + bob;
-                g.setColor(new Color(88, 128, 178));
-                g.fillRoundRect(shieldX, shieldY, 12, 16, 4, 4);
-                g.setColor(GOLD);
-                g.setStroke(new BasicStroke(1.6f));
-                g.drawRoundRect(shieldX, shieldY, 12, 16, 4, 4);
-                g.drawLine(shieldX + 6, shieldY + 3, shieldX + 6, shieldY + 13);
+            } else {
+                drawFallback(g, cx + lunge, feet + bob, hero.getLevel());
             }
             if (state == HeroState.ATTACKING && !(hero instanceof Archer) && !(hero instanceof Mage)) {
                 g.setColor(new Color(250, 228, 161, 190));
@@ -96,7 +94,9 @@ public final class HeroRenderer {
                 g.setColor(GOLD);
                 g.drawString(label, cx - g.getFontMetrics().stringWidth(label) / 2, barY - 5);
             }
-        } finally { g.dispose(); }
+        } finally {
+            g.dispose();
+        }
     }
 
     public static void drawTierIcon(Graphics2D graphics, int tier, int x, int y, int size) {
@@ -124,6 +124,7 @@ public final class HeroRenderer {
     }
 
     private static BufferedImage spriteForType(String type) {
+        if ("WARRIOR".equalsIgnoreCase(type) || "PAWN".equalsIgnoreCase(type)) return WARRIOR;
         if ("ARCHER".equalsIgnoreCase(type)) return ARCHER;
         if ("MAGE".equalsIgnoreCase(type)) return MAGE;
         return KNIGHTS[0];
@@ -144,31 +145,17 @@ public final class HeroRenderer {
     }
 
     private static void drawFallback(Graphics2D g, int cx, int feet, int tier) {
-        g.setColor(new Color(32, 43, 62)); g.fillRect(cx - 16, feet - 49, 32, 44);
+        g.setColor(new Color(32, 43, 62));
+        g.fillRect(cx - 16, feet - 49, 32, 44);
         g.setColor(new Color(117, 168, 191));
-        g.fillRect(cx - 12, feet - 48, 24, 19); g.fillRect(cx - 15, feet - 27, 30, 18);
+        g.fillRect(cx - 12, feet - 48, 24, 19);
+        g.fillRect(cx - 15, feet - 27, 30, 18);
         g.setColor(tier == 1 ? HEALTH : tier == 2 ? new Color(219, 84, 74) : GOLD);
         g.fillRect(cx - 15, feet - 30, 30, 5);
-        g.setColor(GOLD); g.fillRect(cx - 13, feet - 39, 26, 3);
-        g.setColor(new Color(200, 229, 241)); g.fillRect(cx + 18, feet - 41, 4, 29);
-    }
-
-    private static BufferedImage[] loadTiers() {
-        BufferedImage[] result = new BufferedImage[3];
-        BufferedImage atlas = load("/res/heroes/knight-tiers.png");
-        if (atlas != null) for (int i = 0; i < 3; i++) {
-            int left = i * atlas.getWidth() / 3, right = (i + 1) * atlas.getWidth() / 3;
-            result[i] = trim(atlas.getSubimage(left, 0, right - left, atlas.getHeight()));
-        }
-        return result;
-    }
-
-    private static BufferedImage loadFirst(String... resources) {
-        for (String r : resources) {
-            BufferedImage img = load(r);
-            if (img != null) return img;
-        }
-        return null;
+        g.setColor(GOLD);
+        g.fillRect(cx - 13, feet - 39, 26, 3);
+        g.setColor(new Color(200, 229, 241));
+        g.fillRect(cx + 18, feet - 41, 4, 29);
     }
 
     private static BufferedImage load(String resource) {
@@ -183,10 +170,14 @@ public final class HeroRenderer {
     private static BufferedImage trim(BufferedImage image) {
         if (image == null) return null;
         int left = image.getWidth(), top = image.getHeight(), right = -1, bottom = -1;
-        for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
-            if ((image.getRGB(x, y) >>> 24) > 32) {
-                left = Math.min(left, x); right = Math.max(right, x);
-                top = Math.min(top, y); bottom = Math.max(bottom, y);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if ((image.getRGB(x, y) >>> 24) > 32) {
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                }
             }
         }
         return right < left ? null : image.getSubimage(left, top, right - left + 1, bottom - top + 1);
