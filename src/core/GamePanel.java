@@ -8,6 +8,11 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Locale;
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import managers.CampaignStage;
 import managers.GameState;
@@ -15,9 +20,11 @@ import managers.GameWorld;
 import managers.GridManager;
 import rendering.CharacterArt;
 import rendering.HeroRenderer;
+import rendering.MapTileRenderer;
 import rendering.StoryRenderer;
+import rendering.VisualEffect;
 
-/** Playable PvZ-inspired hero defense scene with drag-and-drop cards, cell-snapped Lead Knight movement, and 3-stage story campaign. */
+/** Playable PvZ-inspired hero defense scene with custom pixel-art HUD frames, drag-and-drop cards, and 3-stage campaign. */
 public class GamePanel extends JPanel {
     public static final int SCREEN_WIDTH = 800, SCREEN_HEIGHT = 600;
     private static final Color WOOD_DARK = new Color(46, 33, 24);
@@ -28,14 +35,17 @@ public class GamePanel extends JPanel {
     private static final Color GOLD = new Color(246, 204, 96);
     private static final Color MINT = new Color(102, 224, 152);
     private static final Color DANGER = new Color(235, 102, 96);
+    private static final Color PARCHMENT_INK = new Color(64, 41, 22);
+    private static final Color PARCHMENT_SUB = new Color(92, 60, 34);
 
-    // Top Seed Bank card & control bounds
-    private static final Rectangle WARRIOR_CARD = new Rectangle(108, 16, 98, 80);
-    private static final Rectangle ARCHER_CARD = new Rectangle(212, 16, 98, 80);
-    private static final Rectangle MAGE_CARD = new Rectangle(316, 16, 98, 80);
-    private static final Rectangle UPGRADE_BTN = new Rectangle(495, 71, 146, 26);
-    private static final Rectangle PAUSE_BTN = new Rectangle(658, 68, 60, 28);
-    private static final Rectangle RESTART_BTN = new Rectangle(724, 68, 62, 28);
+    // Top HUD bounds matching /res/ui/upper-frame/ui-frame-top.png (800x112)
+    private static final Rectangle GOLD_SLOT = new Rectangle(32, 29, 64, 50);
+    private static final Rectangle WARRIOR_CARD = new Rectangle(116, 22, 97, 68);
+    private static final Rectangle ARCHER_CARD = new Rectangle(217, 22, 97, 68);
+    private static final Rectangle MAGE_CARD = new Rectangle(318, 22, 97, 68);
+    private static final Rectangle UPGRADE_BTN = new Rectangle(490, 63, 148, 21);
+    private static final Rectangle PAUSE_BTN = new Rectangle(672, 33, 46, 46);
+    private static final Rectangle MENU_BTN = new Rectangle(724, 33, 46, 46);
 
     // Narrative & overlay button bounds
     private static final Rectangle CUTSCENE_NEXT_BTN = new Rectangle(614, 474, 146, 40);
@@ -50,6 +60,16 @@ public class GamePanel extends JPanel {
     private final GameWorld world = new GameWorld();
     private final GameEngine gameEngine;
     private final InputHandler inputHandler;
+    private final Runnable onOpenMenu;
+
+    // Custom HUD artwork
+    private final BufferedImage topFrameImg;
+    private final BufferedImage bottomFrameImg;
+    private final BufferedImage warriorCardImg;
+    private final BufferedImage archerCardImg;
+    private final BufferedImage mageCardImg;
+    private final BufferedImage pauseBtnImg;
+    private final BufferedImage menuBtnImg;
 
     private Placement placement = Placement.NONE;
     private boolean dragPending;
@@ -60,6 +80,36 @@ public class GamePanel extends JPanel {
     private int uiAnimTick;
 
     public GamePanel() {
+        this(null);
+    }
+
+    public GamePanel(Runnable onOpenMenu) {
+        this.onOpenMenu = onOpenMenu;
+        this.topFrameImg = loadImage("/res/ui/upper-frame/ui-frame-top.png");
+        this.bottomFrameImg = loadImage("/res/ui/lower-frame/ui-frame-down.png");
+        this.warriorCardImg = loadFirstAvailable(
+                "/res/ui/upper-frame/warrior-card.png",
+                "/res/ui/upper-frame/card-warrior.png",
+                "/res/ui/upper-frame/warrior.png",
+                "/res/ui/upper-frame/pawn-card.png",
+                "/res/ui/upper-frame/pawn.png",
+                "/res/ui/upper-frame/card-1.png"
+        );
+        this.archerCardImg = loadFirstAvailable(
+                "/res/ui/upper-frame/archer-card.png",
+                "/res/ui/upper-frame/card-archer.png",
+                "/res/ui/upper-frame/archer.png",
+                "/res/ui/upper-frame/card-2.png"
+        );
+        this.mageCardImg = loadFirstAvailable(
+                "/res/ui/upper-frame/mage-card.png",
+                "/res/ui/upper-frame/card-mage.png",
+                "/res/ui/upper-frame/mage.png",
+                "/res/ui/upper-frame/card-3.png"
+        );
+        this.pauseBtnImg = loadImage("/res/ui/button/pause.png");
+        this.menuBtnImg = loadImage("/res/ui/button/menu.png");
+
         setPreferredSize(new Dimension(SCREEN_WIDTH, SCREEN_HEIGHT));
         setBackground(WOOD_DARK);
         setDoubleBuffered(true);
@@ -94,6 +144,13 @@ public class GamePanel extends JPanel {
     public void stopGame() { gameEngine.stop(); }
     public GameWorld getWorld() { return world; }
     public InputHandler getInputHandler() { return inputHandler; }
+
+    public void pauseGame() {
+        if (world.getState() == GameState.PLAYING) {
+            world.togglePause();
+        }
+        inputHandler.isPaused = world.getState() == GameState.PAUSED;
+    }
 
     public void updateLogic() {
         uiAnimTick++;
@@ -190,8 +247,8 @@ public class GamePanel extends JPanel {
                 world.upgradeLead();
             } else if (PAUSE_BTN.contains(p)) {
                 togglePause();
-            } else if (RESTART_BTN.contains(p)) {
-                restart();
+            } else if (MENU_BTN.contains(p)) {
+                handleMenuButton();
             } else if (world.getState() == GameState.PLAYING && placement != Placement.NONE) {
                 if (tryPlaceAtPoint(p)) {
                     clearPlacement();
@@ -268,6 +325,16 @@ public class GamePanel extends JPanel {
         repaint();
     }
 
+    private void handleMenuButton() {
+        if (onOpenMenu != null) {
+            pauseGame();
+            clearPlacement();
+            onOpenMenu.run();
+        } else {
+            togglePause();
+        }
+    }
+
     private void stepPrince(int dRow, int dCol) {
         if (world.getState() != GameState.PLAYING) { return; }
         world.moveLeadByCell(dRow, dCol);
@@ -314,6 +381,9 @@ public class GamePanel extends JPanel {
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         } else if (placement != Placement.NONE) {
             setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
+        } else if (pointer != null && (PAUSE_BTN.contains(pointer) || MENU_BTN.contains(pointer)
+                || UPGRADE_BTN.contains(pointer) || cardAt(pointer) != Placement.NONE)) {
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         } else {
             setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
         }
@@ -350,19 +420,47 @@ public class GamePanel extends JPanel {
                         CUTSCENE_NEXT_BTN, CUTSCENE_SKIP_BTN, pointer);
                 return;
             }
-            drawTopSeedBank(g);
+
+            boolean bossSummoning = world.isCampaignMode()
+                    && world.getState() == GameState.PLAYING
+                    && world.getBoss() != null
+                    && !world.getBoss().isDead()
+                    && world.getBoss().isCastingSummon();
+
+            int shakeX = 0;
+            int shakeY = 0;
+            if (bossSummoning) {
+                double pulse = 0.7 + 0.3 * Math.sin(uiAnimTick * 0.45);
+                shakeX = (int) Math.round(((uiAnimTick % 2 == 0) ? 1 : -1) * 4.0 * pulse);
+                shakeY = (int) Math.round(Math.sin(uiAnimTick * 1.7) * 3.0 * pulse);
+            }
+
+            // Rung lắc toàn bộ khu vực sân đấu & thực thể
+            g.translate(shakeX, shakeY);
             drawBattlefield(g);
             drawPrinceTargetCell(g);
             drawPlacementPreview(g);
             world.getEntities().draw(g);
+            g.translate(-shakeX, -shakeY);
+
+            // Ánh tím ma thuật nhấp nháy nhẹ ở rìa sân đấu khi Boss triệu hồi
+            if (bossSummoning) {
+                int pulseAlpha = 28 + (int) Math.round(18 * Math.sin(uiAnimTick * 0.35));
+                g.setColor(new Color(148, 42, 212, pulseAlpha));
+                g.fillRect(0, 112, SCREEN_WIDTH, 416);
+            }
+
+            // Giữ các thanh HUD cố định để nút bấm không bị lệch vị trí chuột
+            drawTopSeedBank(g);
+            drawBottomBar(g);
             drawDraggedCardGhost(g);
+
             if (world.isCampaignMode() && world.getBoss() != null) {
                 StoryRenderer.drawBossHealthBar(g, world.getBoss());
             }
             if (world.isCampaignMode() && world.getState() == GameState.PLAYING && world.getBannerText() != null) {
                 StoryRenderer.drawStageBanner(g, world.getBannerText(), world.getBannerTicks());
             }
-            drawBottomBar(g);
             if (world.getState() == GameState.DIALOGUE) {
                 StoryRenderer.drawDialogueOverlay(g, world, DIALOGUE_NEXT_BTN, pointer);
             } else if (world.getState() != GameState.PLAYING) {
@@ -375,136 +473,144 @@ public class GamePanel extends JPanel {
 
     private void drawTopSeedBank(Graphics2D g) {
         boolean vn = world.isCampaignMode();
-        g.setPaint(new GradientPaint(0, 0, new Color(58, 41, 29), 0, 112, WOOD_DARK));
+        g.setColor(WOOD_DARK);
         g.fillRect(0, 0, SCREEN_WIDTH, 112);
 
-        // Wooden Seed Bank Tray (Gold + Unit Cards)
-        g.setColor(WOOD_MID);
-        g.fillRoundRect(14, 8, 408, 96, 12, 12);
-        g.setColor(WOOD_BORDER);
-        g.setStroke(new BasicStroke(2f));
-        g.drawRoundRect(14, 8, 408, 96, 12, 12);
+        if (topFrameImg != null) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(topFrameImg, 0, 0, SCREEN_WIDTH, 112, null);
+        } else {
+            g.setPaint(new GradientPaint(0, 0, new Color(58, 41, 29), 0, 112, WOOD_DARK));
+            g.fillRect(0, 0, SCREEN_WIDTH, 112);
+            g.setColor(WOOD_MID);
+            g.fillRoundRect(14, 8, 400, 96, 12, 12);
+            g.fillRoundRect(422, 8, 232, 96, 12, 12);
+            g.fillRoundRect(662, 8, 124, 96, 12, 12);
+        }
 
-        // Gold counter slot
-        g.setColor(new Color(42, 30, 22));
-        g.fillRoundRect(22, 16, 78, 80, 10, 10);
-        g.setColor(new Color(143, 108, 60));
-        g.setStroke(new BasicStroke(1.2f));
-        g.drawRoundRect(22, 16, 78, 80, 10, 10);
-        g.setColor(new Color(248, 206, 82));
-        g.fillOval(45, 23, 32, 32);
-        g.setColor(new Color(179, 128, 30));
-        g.setStroke(new BasicStroke(2f));
-        g.drawOval(49, 27, 24, 24);
+        // 1. Left Gold Counter Slot (nằm gọn trong lòng ô vuông y = 33..81)
+        VisualEffect.drawCoin(g, GOLD_SLOT.x + 21, GOLD_SLOT.y + 2, 22, 22, uiAnimTick);
         String goldText = Integer.toString(world.getGold());
-        g.setFont(new Font("Segoe UI", Font.BOLD, 20));
-        g.setColor(GOLD);
-        g.drawString(goldText, 22 + (78 - g.getFontMetrics().stringWidth(goldText)) / 2, 77);
-        text(g, vn ? "VÀNG" : "GOLD", 46, 91, 9, true, MUTED);
+        g.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        int gx = GOLD_SLOT.x + (GOLD_SLOT.width - g.getFontMetrics().stringWidth(goldText)) / 2;
+        drawShadowText(g, goldText, gx, GOLD_SLOT.y + 38, GOLD);
+        String goldLabel = vn ? "VÀNG" : "GOLD";
+        g.setFont(new Font("Segoe UI", Font.BOLD, 8));
+        int lx = GOLD_SLOT.x + (GOLD_SLOT.width - g.getFontMetrics().stringWidth(goldLabel)) / 2;
+        drawShadowText(g, goldLabel, lx, GOLD_SLOT.y + 49, MUTED);
 
-        // Seed Cards
-        drawSeedCard(g, WARRIOR_CARD, "WARRIOR", vn ? "Chiến Sĩ" : "Warrior", Warrior.PRICE, "1", placement == Placement.WARRIOR);
-        drawSeedCard(g, ARCHER_CARD, "ARCHER", vn ? "Cung Thủ" : "Archer", Archer.PRICE, "2", placement == Placement.ARCHER);
-        drawSeedCard(g, MAGE_CARD, "MAGE", vn ? "Pháp Sư" : "Mage", Mage.PRICE, "3", placement == Placement.MAGE);
+        // 2. Center-Left 3 Unit Cards from /res/ui/upper-frame/...
+        drawSeedCard(g, WARRIOR_CARD, warriorCardImg, "WARRIOR", vn ? "Chiến Sĩ" : "Warrior",
+                Warrior.PRICE, "1", placement == Placement.WARRIOR);
+        drawSeedCard(g, ARCHER_CARD, archerCardImg, "ARCHER", vn ? "Cung Thủ" : "Archer",
+                Archer.PRICE, "2", placement == Placement.ARCHER);
+        drawSeedCard(g, MAGE_CARD, mageCardImg, "MAGE", vn ? "Pháp Sư" : "Mage",
+                Mage.PRICE, "3", placement == Placement.MAGE);
 
-        // Prince / Lead Knight Status & Upgrade Panel
-        g.setColor(WOOD_MID);
-        g.fillRoundRect(430, 8, 220, 96, 12, 12);
-        g.setColor(WOOD_BORDER);
-        g.setStroke(new BasicStroke(2f));
-        g.drawRoundRect(430, 8, 220, 96, 12, 12);
-
+        // 3. Center-Right Lead Knight Info & Upgrade (nằm gọn trong y = 25..84)
         LeadKnight prince = world.getLeadKnight();
-        g.setColor(new Color(42, 30, 22));
-        g.fillRoundRect(437, 15, 52, 82, 8, 8);
-        HeroRenderer.drawTierIcon(g, prince.getLevel(), 439, 26, 48);
-        text(g, (vn ? "THỦ LĨNH  C" : "PRINCE  T") + prince.getLevel(), 495, 26, 11, true, GOLD);
-        text(g, prince.getHp() + " / " + prince.getMaxHp() + " HP", 495, 41, 10, false, TEXT);
-        g.setColor(new Color(32, 24, 18));
-        g.fillRoundRect(495, 46, 146, 6, 4, 4);
+        g.setColor(new Color(42, 28, 19, 210));
+        g.fillRoundRect(440, 29, 44, 55, 7, 7);
+        g.setColor(new Color(128, 94, 54));
+        g.setStroke(new BasicStroke(1.2f));
+        g.drawRoundRect(440, 29, 44, 55, 7, 7);
+        HeroRenderer.drawTierIcon(g, prince.getLevel(), 441, 34, 42);
+
+        String title = (vn ? "THỦ LĨNH C" : "PRINCE T") + prince.getLevel();
+        g.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        drawShadowText(g, title, 490, 38, GOLD);
+
+        String hpStr = prince.getHp() + "/" + prince.getMaxHp();
+        g.setFont(new Font("Segoe UI", Font.BOLD, 10));
+        int hpTextX = 638 - g.getFontMetrics().stringWidth(hpStr);
+        drawShadowText(g, hpStr, hpTextX, 38, TEXT);
+
+        g.setColor(new Color(32, 22, 16, 225));
+        g.fillRoundRect(490, 42, 148, 5, 3, 3);
         g.setColor(MINT);
-        int hpW = (int) Math.round(146.0 * prince.getHp() / prince.getMaxHp());
-        g.fillRoundRect(495, 46, hpW, 6, 4, 4);
-        text(g, "DMG " + prince.getDamage() + "  /  "
-                + String.format(java.util.Locale.ROOT, "%.2fs", prince.getCooldown() / 60.0), 495, 64, 10, false, MUTED);
+        int hpW = Math.max(0, (int) Math.round(148.0 * prince.getHp() / Math.max(1, prince.getMaxHp())));
+        g.fillRoundRect(490, 42, hpW, 5, 3, 3);
+
+        String stats = "DMG " + prince.getDamage() + "  /  "
+                + String.format(Locale.ROOT, "%.2fs", prince.getCooldown() / 60.0);
+        g.setFont(new Font("Segoe UI", Font.PLAIN, 10));
+        drawShadowText(g, stats, 490, 58, MUTED);
 
         String upgCost = prince.isDead() ? "--" : prince.canUpgrade() ? prince.nextUpgradeCost() + "g" : "MAX";
         boolean canBuyUpg = world.getState() == GameState.PLAYING && prince.canUpgrade()
                 && world.getGold() >= prince.nextUpgradeCost();
-        drawButton(g, UPGRADE_BTN, (vn ? "[U] Nâng cấp " : "[U] Upgrade  ") + upgCost, false, true, canBuyUpg);
+        drawButton(g, UPGRADE_BTN, (vn ? "[U] Nâng cấp " : "[U] Upgrade ") + upgCost, false, true, canBuyUpg);
 
-        // Wave / Stage & Game Controls Panel
-        g.setColor(WOOD_MID);
-        g.fillRoundRect(654, 8, 134, 96, 12, 12);
-        g.setColor(WOOD_BORDER);
-        g.setStroke(new BasicStroke(2f));
-        g.drawRoundRect(654, 8, 134, 96, 12, 12);
-
-        if (vn && world.getCurrentStage() != null) {
-            CampaignStage st = world.getCurrentStage();
-            if (st.hasFinalBoss()) {
-                text(g, "MÀN 3 / 3  BOSS", 663, 26, 11, true, DANGER);
-                text(g, world.getKills() + " quái bị hạ", 663, 41, 10, false, MUTED);
-            } else {
-                text(g, "MÀN " + st.stageNumber() + "/3  ĐỢT " + world.getWave() + "/" + world.getTotalWaves(), 663, 26, 10, true, TEXT);
-                text(g, world.getKills() + " đã hạ", 663, 41, 10, false, MUTED);
-            }
-        } else {
-            text(g, "WAVE " + world.getWave() + " / " + GameWorld.TOTAL_WAVES, 663, 26, 11, true, TEXT);
-            text(g, world.getKills() + " defeated", 663, 41, 10, false, MUTED);
-        }
-
-        // Progress bar
-        g.setColor(new Color(34, 26, 20));
-        g.fillRoundRect(663, 49, 114, 10, 6, 6);
-        int progW;
-        if (vn && world.getBoss() != null) {
-            progW = (int) Math.round(114.0 * world.getBoss().getHp() / world.getBoss().getMaxHp());
-            g.setColor(DANGER);
-        } else {
-            int totalMonsters = Math.max(1, world.getTotalStageMonsters());
-            int progressCount = world.getFinishedMonstersCount();
-            progW = (int) Math.round(114.0 * progressCount / totalMonsters);
-            g.setColor(new Color(102, 212, 122));
-        }
-        g.fillRoundRect(663, 49, progW, 10, 6, 6);
-        g.setColor(DANGER);
-        g.fillPolygon(new int[] {773, 773, 765}, new int[] {45, 53, 49}, 3);
-        g.setColor(TEXT);
-        g.drawLine(773, 45, 773, 59);
-
-        drawButton(g, PAUSE_BTN, world.getState() == GameState.PAUSED ? (vn ? "Tiếp" : "Play") : (vn ? "Dừng" : "Pause"), false, false, true);
-        drawButton(g, RESTART_BTN, vn ? "Lại" : "Restart", false, false, true);
+        // 4. Far-Right Custom Buttons (/res/ui/button/pause.png & menu.png)
+        drawImageButton(g, PAUSE_BTN, pauseBtnImg, new Color(214, 78, 146),
+                world.getState() == GameState.PAUSED ? "▶" : "||", world.getState() == GameState.PAUSED);
+        drawImageButton(g, MENU_BTN, menuBtnImg, new Color(54, 128, 224), "≡", false);
     }
 
-    private void drawSeedCard(Graphics2D g, Rectangle box, String type, String title,
-                              int cost, String hotkey, boolean selected) {
+    private void drawSeedCard(Graphics2D g, Rectangle box, BufferedImage cardArt, String type,
+                              String title, int cost, String hotkey, boolean selected) {
         boolean affordable = world.getGold() >= cost && world.getState() == GameState.PLAYING;
         boolean hover = pointer != null && box.contains(pointer);
+        int liftY = (hover && affordable && !selected) ? -2 : 0;
 
-        g.setColor(selected ? new Color(252, 245, 215)
-                : affordable ? (hover ? new Color(248, 240, 216) : new Color(235, 224, 194))
-                : new Color(138, 128, 112));
-        g.fillRoundRect(box.x, box.y, box.width, box.height, 9, 9);
+        if (cardArt != null) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(cardArt, box.x, box.y + liftY, box.width, box.height, null);
+            if (!affordable) {
+                g.setColor(new Color(20, 15, 12, 125));
+                g.fillRoundRect(box.x + 1, box.y + liftY + 1, box.width - 2, box.height - 2, 6, 6);
+            }
+        } else {
+            g.setColor(selected ? new Color(252, 245, 215)
+                    : affordable ? new Color(235, 224, 194) : new Color(138, 128, 112));
+            g.fillRoundRect(box.x, box.y + liftY, box.width, box.height, 8, 8);
+            g.setColor(new Color(62, 46, 33, 210));
+            g.fillRoundRect(box.x + 5, box.y + liftY + 5, 16, 14, 4, 4);
+            text(g, hotkey, box.x + 10, box.y + liftY + 15, 9, true, GOLD);
+            HeroRenderer.drawCardPortrait(g, type, box.x + 25, box.y + liftY + 5, 42);
+            g.setColor(new Color(52, 38, 28, 220));
+            g.fillRoundRect(box.x + 3, box.y + liftY + box.height - 19, box.width - 6, 16, 5, 5);
+            text(g, title, box.x + 6, box.y + liftY + box.height - 7, 9, true, TEXT);
+            String costStr = cost + "g";
+            g.setFont(new Font("Segoe UI", Font.BOLD, 9));
+            g.setColor(affordable ? GOLD : DANGER);
+            g.drawString(costStr, box.x + box.width - 6 - g.getFontMetrics().stringWidth(costStr),
+                    box.y + liftY + box.height - 7);
+        }
 
-        g.setColor(selected ? MINT : hover && affordable ? GOLD : new Color(115, 89, 54));
-        g.setStroke(new BasicStroke(selected ? 2.6f : 1.6f));
-        g.drawRoundRect(box.x, box.y, box.width, box.height, 9, 9);
+        if (selected || (hover && affordable)) {
+            g.setColor(selected ? MINT : GOLD);
+            g.setStroke(new BasicStroke(selected ? 2.4f : 1.6f));
+            g.drawRoundRect(box.x, box.y + liftY, box.width, box.height, 6, 6);
+        }
+    }
 
-        g.setColor(new Color(62, 46, 33, 210));
-        g.fillRoundRect(box.x + 5, box.y + 5, 17, 15, 5, 5);
-        text(g, hotkey, box.x + 10, box.y + 16, 9, true, GOLD);
+    private void drawImageButton(Graphics2D g, Rectangle box, BufferedImage icon,
+                                 Color fallbackColor, String fallbackLabel, boolean active) {
+        boolean hover = pointer != null && box.contains(pointer);
+        int expand = hover ? 2 : 0;
+        int x = box.x - expand / 2;
+        int y = box.y - expand / 2 - (hover ? 1 : 0);
+        int w = box.width + expand;
+        int h = box.height + expand;
 
-        HeroRenderer.drawCardPortrait(g, type, box.x + 25, box.y + 7, 46);
+        if (icon != null) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(icon, x, y, w, h, null);
+        } else {
+            g.setColor(fallbackColor);
+            g.fillRoundRect(x, y, w, h, 8, 8);
+            g.setFont(new Font("Segoe UI", Font.BOLD, 16));
+            g.setColor(Color.WHITE);
+            int tw = g.getFontMetrics().stringWidth(fallbackLabel);
+            g.drawString(fallbackLabel, x + (w - tw) / 2, y + (h + 12) / 2);
+        }
 
-        g.setColor(new Color(52, 38, 28, 220));
-        g.fillRoundRect(box.x + 3, box.y + box.height - 22, box.width - 6, 19, 6, 6);
-        text(g, title, box.x + 7, box.y + box.height - 8, 10, true, TEXT);
-        String costStr = cost + "g";
-        g.setFont(new Font("Segoe UI", Font.BOLD, 10));
-        g.setColor(affordable ? GOLD : DANGER);
-        g.drawString(costStr, box.x + box.width - 7 - g.getFontMetrics().stringWidth(costStr),
-                box.y + box.height - 8);
+        if (active || hover) {
+            g.setColor(active ? MINT : new Color(255, 232, 132, 220));
+            g.setStroke(new BasicStroke(2f));
+            g.drawRoundRect(x, y, w, h, 8, 8);
+        }
     }
 
     private void drawBattlefield(Graphics2D g) {
@@ -536,30 +642,7 @@ public class GamePanel extends JPanel {
             for (int col = 0; col < GridManager.COLS; col++) {
                 int x = world.getGrid().getPixelX(col);
                 int y = world.getGrid().getPixelY(row);
-                boolean light = (row + col) % 2 == 0;
-                Color tileColor = tileColorForTheme(theme, row, light);
-                g.setColor(tileColor);
-                g.fillRect(x, y, GridManager.CELL_SIZE, GridManager.CELL_SIZE);
-
-                g.setColor(theme == CampaignStage.Theme.DUNGEON
-                        ? new Color(18, 14, 24, 95)
-                        : new Color(44, 92, 30, 42));
-                g.drawRect(x, y, GridManager.CELL_SIZE, GridManager.CELL_SIZE);
-
-                if (theme == CampaignStage.Theme.FOREST) {
-                    for (int tuft = 0; tuft < 3; tuft++) {
-                        int gx = x + 13 + Math.floorMod(row * 37 + col * 23 + tuft * 19, 56);
-                        int gy = y + 16 + Math.floorMod(row * 19 + col * 31 + tuft * 17, 54);
-                        g.setColor(new Color(52, 114, 34, 85));
-                        g.drawLine(gx, gy, gx - 2, gy - 4);
-                        g.drawLine(gx, gy, gx + 2, gy - 3);
-                    }
-                } else {
-                    // Stone crack detail for Gate & Dungeon
-                    g.setColor(new Color(255, 255, 255, 18));
-                    g.drawLine(x + 12, y + 20, x + 36, y + 20);
-                    g.drawLine(x + 46, y + 58, x + 68, y + 58);
-                }
+                MapTileRenderer.drawTile(g, theme, row, col, x, y, GridManager.CELL_SIZE);
 
                 if (world.getGrid().isBlocked(row, col)) {
                     g.setColor(new Color(92, 98, 104));
@@ -589,26 +672,11 @@ public class GamePanel extends JPanel {
         }
     }
 
-    private static Color tileColorForTheme(CampaignStage.Theme theme, int row, boolean light) {
-        return switch (theme) {
-            case FOREST -> light
-                    ? (row % 2 == 0 ? new Color(108, 182, 74) : new Color(100, 174, 68))
-                    : (row % 2 == 0 ? new Color(90, 160, 58) : new Color(83, 152, 53));
-            case GATE -> light
-                    ? (row % 2 == 0 ? new Color(118, 108, 92) : new Color(110, 101, 86))
-                    : (row % 2 == 0 ? new Color(98, 89, 76) : new Color(91, 82, 70));
-            case DUNGEON -> light
-                    ? (row % 2 == 0 ? new Color(74, 64, 86) : new Color(68, 58, 79))
-                    : (row % 2 == 0 ? new Color(58, 50, 68) : new Color(53, 46, 62));
-        };
-    }
-
     private void drawRightThemeEdge(Graphics2D g, CampaignStage.Theme theme) {
         switch (theme) {
             case FOREST -> {
                 g.setPaint(new GradientPaint(760, 120, new Color(46, 86, 38), 800, 120, new Color(28, 56, 24)));
                 g.fillRect(760, 120, 40, 400);
-                // Forest tree canopies on right border
                 for (int y = 128; y < 510; y += 48) {
                     g.setColor(new Color(26, 62, 24));
                     g.fillOval(766, y, 36, 38);
@@ -617,7 +685,6 @@ public class GamePanel extends JPanel {
                 }
             }
             case GATE -> {
-                // Dark Fortress Iron Gate
                 g.setPaint(new GradientPaint(760, 120, new Color(62, 56, 64), 800, 120, new Color(36, 32, 38)));
                 g.fillRect(760, 120, 40, 400);
                 g.setColor(new Color(98, 94, 108));
@@ -628,7 +695,6 @@ public class GamePanel extends JPanel {
                 for (int y = 150; y <= 490; y += 80) {
                     g.fillRect(760, y, 40, 6);
                 }
-                // Burning fortress torches
                 for (int ty : new int[] {186, 446}) {
                     g.setColor(new Color(255, 146, 48, 210));
                     g.fillOval(765, ty, 12, 16);
@@ -717,33 +783,181 @@ public class GamePanel extends JPanel {
 
     private void drawBottomBar(Graphics2D g) {
         boolean vn = world.isCampaignMode();
-        g.setPaint(new GradientPaint(0, 528, WOOD_MID, 0, SCREEN_HEIGHT, WOOD_DARK));
+        g.setColor(WOOD_DARK);
         g.fillRect(0, 528, SCREEN_WIDTH, 72);
-        g.setColor(WOOD_BORDER);
-        g.setStroke(new BasicStroke(2f));
-        g.drawLine(0, 529, SCREEN_WIDTH, 529);
+
+        if (bottomFrameImg != null) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(bottomFrameImg, 0, 528, SCREEN_WIDTH, 72, null);
+        } else {
+            g.setPaint(new GradientPaint(0, 528, WOOD_MID, 0, SCREEN_HEIGHT, WOOD_DARK));
+            g.fillRect(0, 528, SCREEN_WIDTH, 72);
+            g.setColor(WOOD_BORDER);
+            g.setStroke(new BasicStroke(2f));
+            g.drawLine(0, 529, SCREEN_WIDTH, 529);
+        }
+
+        // 1. Left Parchment Scroll: Stage Title + Gameplay Notice
+        int scrollCenterX = 222;
+        int maxScrollTextW = 338;
+
+        String stageTitle;
+        if (vn && world.getCurrentStage() != null) {
+            stageTitle = world.getCurrentStage().title().toUpperCase(Locale.ROOT);
+        } else {
+            stageTitle = "KINGDOM OF FREEDOM";
+        }
+        int titleSize = 14;
+        g.setFont(new Font("Segoe UI", Font.BOLD, titleSize));
+        while (titleSize > 11 && g.getFontMetrics().stringWidth(stageTitle) > maxScrollTextW) {
+            titleSize--;
+            g.setFont(new Font("Segoe UI", Font.BOLD, titleSize));
+        }
+        g.setColor(PARCHMENT_INK);
+        int titleX = scrollCenterX - g.getFontMetrics().stringWidth(stageTitle) / 2;
+        g.drawString(stageTitle, titleX, 563);
 
         String notice;
         if (placement != Placement.NONE) {
             notice = vn
-                    ? "Thả hoặc nhấp vào ô trống để đặt " + placementNameVn(placement) + " (Chuột phải để hủy)."
-                    : (draggingCard ? "Drop on a grass cell to deploy " : "Click a grass cell to deploy ")
-                    + placement.name().toLowerCase(java.util.Locale.ROOT) + " (Right-click to cancel).";
+                    ? "Thả hoặc nhấp vào ô trống để đặt " + placementNameVn(placement) + " (Chuột phải để hủy)"
+                    : "Click a grass cell to deploy " + placement.name().toLowerCase(Locale.ROOT);
         } else {
             notice = world.getNotice();
         }
         if (notice == null) notice = "";
-        g.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        while (notice.length() > 0 && g.getFontMetrics().stringWidth(notice) > 740) {
-            notice = notice.substring(0, notice.length() - 1);
+        Font baseNoticeFont = new Font("Segoe UI", Font.BOLD, 10);
+        float noticeSize = 10f;
+        g.setFont(baseNoticeFont.deriveFont(noticeSize));
+        while (noticeSize > 8.5f && g.getFontMetrics().stringWidth(notice) > maxScrollTextW) {
+            noticeSize -= 0.5f;
+            g.setFont(baseNoticeFont.deriveFont(noticeSize));
         }
-        text(g, notice, 28, 554, 12, true, TEXT);
+        while (notice.length() > 3 && g.getFontMetrics().stringWidth(notice) > maxScrollTextW) {
+            notice = notice.substring(0, notice.length() - 4) + "...";
+        }
+        g.setColor(PARCHMENT_SUB);
+        int noticeX = scrollCenterX - g.getFontMetrics().stringWidth(notice) / 2;
+        g.drawString(notice, noticeX, 578);
 
-        String controls = vn
-                ? (world.getCurrentStage() != null ? world.getCurrentStage().title() + "   |   " : "")
-                + "Kéo thẻ hoặc [1][2][3] Đặt tướng   |   Chuột phải / WASD Di chuyển Thủ Lĩnh   |   [U] Nâng cấp   |   [R] Chơi lại"
-                : "Drag cards or [1][2][3] Deploy   |   Right-click / WASD Move Prince to Cell   |   [U] Upgrade   |   [Space] Pause   |   [R] Restart";
-        text(g, controls, 28, 579, 10, false, MUTED);
+        // 2. Right Wooden Frame: Wave / Kills Text + Monster Wave Progress Bar
+        String waveLabel;
+        String killLabel;
+        if (vn && world.getCurrentStage() != null) {
+            CampaignStage st = world.getCurrentStage();
+            if (st.hasFinalBoss()) {
+                waveLabel = "MÀN 3/3 BOSS";
+                killLabel = world.getKills() + " QUÁI HẠ";
+            } else {
+                waveLabel = "ĐỢT " + world.getWave() + "/" + world.getTotalWaves();
+                killLabel = world.getKills() + " ĐÃ HẠ";
+            }
+        } else {
+            waveLabel = "WAVE " + world.getWave() + "/" + GameWorld.TOTAL_WAVES;
+            killLabel = world.getKills() + " KILLS";
+        }
+
+        g.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        drawShadowText(g, waveLabel, 462, 561, Color.WHITE);
+        g.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        drawShadowText(g, killLabel, 462, 578, new Color(242, 234, 218));
+
+        // Progress Bar Track (x = 556..728, y = 561, h = 11)
+        int trackX = 556;
+        int trackY = 561;
+        int trackW = 172;
+        int trackH = 11;
+
+        double ratio;
+        if (vn && world.getBoss() != null) {
+            ratio = (double) world.getBoss().getHp() / Math.max(1, world.getBoss().getMaxHp());
+        } else {
+            int totalMonsters = Math.max(1, world.getTotalStageMonsters());
+            ratio = (double) world.getFinishedMonstersCount() / totalMonsters;
+        }
+        ratio = Math.max(0.0, Math.min(1.0, ratio));
+        int progW = (int) Math.round(trackW * ratio);
+
+        // Outer dark border & inner wood trough
+        g.setColor(new Color(38, 24, 16));
+        g.fillRoundRect(trackX - 2, trackY - 2, trackW + 4, trackH + 4, 8, 8);
+        g.setColor(new Color(86, 56, 36));
+        g.fillRoundRect(trackX, trackY, trackW, trackH, 6, 6);
+
+        // Filled orange-tan wave bar
+        if (progW > 0) {
+            g.setPaint(new GradientPaint(trackX, trackY, new Color(224, 164, 92),
+                    trackX, trackY + trackH, new Color(182, 122, 58)));
+            g.fillRoundRect(trackX, trackY, progW, trackH, 6, 6);
+        }
+
+        // Wave dividers on track
+        int totalWaves = vn ? Math.max(1, world.getTotalWaves()) : GameWorld.TOTAL_WAVES;
+        g.setColor(new Color(48, 30, 20, 170));
+        for (int i = 1; i < totalWaves; i++) {
+            int divX = trackX + (trackW * i) / totalWaves;
+            g.drawLine(divX, trackY + 1, divX, trackY + trackH - 2);
+        }
+
+        // Castle Tower icon at right end of bar
+        drawMiniCastleTower(g, trackX + trackW + 5, trackY - 9);
+
+        // Horned Monster Skull marker at current progress position
+        drawMiniMonsterSkull(g, trackX + progW, trackY + trackH / 2);
+    }
+
+    private static void drawMiniMonsterSkull(Graphics2D g, int cx, int cy) {
+        // Left & right horns
+        g.setColor(new Color(52, 42, 34));
+        g.fillRect(cx - 10, cy - 9, 4, 5);
+        g.fillRect(cx + 6, cy - 9, 4, 5);
+        g.setColor(new Color(228, 214, 184));
+        g.fillRect(cx - 9, cy - 8, 2, 4);
+        g.fillRect(cx + 7, cy - 8, 2, 4);
+
+        // Skull outline & green face
+        g.setColor(new Color(36, 48, 26));
+        g.fillRoundRect(cx - 8, cy - 6, 16, 12, 5, 5);
+        g.fillRect(cx - 5, cy + 5, 10, 4);
+
+        g.setColor(new Color(142, 186, 92));
+        g.fillRoundRect(cx - 7, cy - 5, 14, 10, 4, 4);
+        g.fillRect(cx - 4, cy + 4, 8, 4);
+
+        // Dark eye sockets & teeth gaps
+        g.setColor(new Color(32, 40, 24));
+        g.fillRect(cx - 5, cy - 2, 3, 3);
+        g.fillRect(cx + 2, cy - 2, 3, 3);
+        g.fillRect(cx - 2, cy + 5, 1, 3);
+        g.fillRect(cx + 1, cy + 5, 1, 3);
+    }
+
+    private static void drawMiniCastleTower(Graphics2D g, int x, int y) {
+        // Dark pixel outline
+        g.setColor(new Color(44, 46, 52));
+        g.fillRect(x, y, 20, 7);
+        g.fillRect(x + 2, y + 6, 16, 20);
+
+        // Stone grey battlements & body
+        g.setColor(new Color(176, 182, 190));
+        g.fillRect(x + 1, y + 1, 4, 5);
+        g.fillRect(x + 8, y + 1, 4, 5);
+        g.fillRect(x + 15, y + 1, 4, 5);
+        g.fillRect(x + 3, y + 6, 14, 19);
+
+        // Shading & arched doorway
+        g.setColor(new Color(132, 138, 148));
+        g.fillRect(x + 13, y + 6, 4, 19);
+        g.setColor(new Color(62, 66, 74));
+        g.fillRect(x + 8, y + 9, 4, 4);
+        g.fillRect(x + 7, y + 16, 6, 9);
+    }
+
+    private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {
+        g.setColor(new Color(28, 18, 12, 220));
+        g.drawString(text, x + 1, y + 1);
+        g.setColor(color);
+        g.drawString(text, x, y);
     }
 
     private static String placementNameVn(Placement p) {
@@ -762,10 +976,10 @@ public class GamePanel extends JPanel {
                 : accent ? (enabled ? new Color(110, 82, 34) : new Color(56, 44, 34))
                 : hover ? new Color(96, 70, 50) : new Color(54, 39, 28);
         g.setColor(fill);
-        g.fillRoundRect(box.x, box.y, box.width, box.height, 8, 8);
+        g.fillRoundRect(box.x, box.y, box.width, box.height, 7, 7);
         g.setColor(selected ? MINT : accent ? (enabled ? GOLD : new Color(102, 86, 64)) : WOOD_BORDER);
         g.setStroke(new BasicStroke(1.3f));
-        g.drawRoundRect(box.x, box.y, box.width, box.height, 8, 8);
+        g.drawRoundRect(box.x, box.y, box.width, box.height, 7, 7);
         g.setFont(new Font("Segoe UI", Font.BOLD, 10));
         Color fg = accent ? (enabled ? GOLD : MUTED) : TEXT;
         text(g, label, box.x + (box.width - g.getFontMetrics().stringWidth(label)) / 2,
@@ -785,7 +999,7 @@ public class GamePanel extends JPanel {
         g.drawRoundRect(165, 206, 470, 212, 16, 16);
 
         g.setColor(s == GameState.VICTORY ? MINT : GOLD);
-        g.setFont(new Font("Georgia", Font.BOLD, vn ? 24 : 30));
+        g.setFont(new Font("Segoe UI", Font.BOLD, vn ? 24 : 30));
         if (vn) {
             centered(g, s == GameState.PAUSED ? "Tạm Dừng Trận Đấu"
                     : s == GameState.VICTORY ? "CHIẾN THẮNG! ĐÃ GIẢI CỨU CÔNG CHÚA"
@@ -829,5 +1043,22 @@ public class GamePanel extends JPanel {
         g.setFont(new Font("Segoe UI", bold ? Font.BOLD : Font.PLAIN, size));
         g.setColor(color);
         g.drawString(text, x, y);
+    }
+
+    private static BufferedImage loadFirstAvailable(String... paths) {
+        for (String path : paths) {
+            BufferedImage img = loadImage(path);
+            if (img != null) return img;
+        }
+        return null;
+    }
+
+    private static BufferedImage loadImage(String resource) {
+        try (InputStream stream = GamePanel.class.getResourceAsStream(resource)) {
+            return stream == null ? null : ImageIO.read(stream);
+        } catch (IOException exception) {
+            System.err.println("Cannot load " + resource + ": " + exception.getMessage());
+            return null;
+        }
     }
 }

@@ -7,10 +7,26 @@ import java.awt.Composite;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import javax.imageio.ImageIO;
 
-/** Lightweight transient visual effect (frost splash rings, boss summon sigils, floating text). */
+/** Lightweight transient visual effect (frost splash rings, boss summon sigils, floating text, animated coins). */
 public class VisualEffect {
     public enum Kind { FROST_BURST, SUMMON_SIGIL, GOLD_TEXT, KEY_BURST }
+
+    private static final int COIN_FRAME_TICKS = 5;
+    private static final BufferedImage[] COIN_FRAMES = loadSequence(
+            "/res/ui/coin/coin-1.png",
+            "/res/ui/coin/coin-2.png",
+            "/res/ui/coin/coin-3.png",
+            "/res/ui/coin/coin-4.png",
+            "/res/ui/coin/coin-5.png",
+            "/res/ui/coin/coin-6.png",
+            "/res/ui/coin/coin-7.png"
+    );
 
     private final Kind kind;
     private final int x;
@@ -39,6 +55,29 @@ public class VisualEffect {
 
     public static VisualEffect goldText(int x, int y, String text) {
         return new VisualEffect(Kind.GOLD_TEXT, x, y, 0, 42, text);
+    }
+
+    /** Vẽ đồng xu xoay 7 frame vừa khít trong khung (x, y, width, height), không kèm chữ. */
+    public static void drawCoin(Graphics graphics, int x, int y, int width, int height, int tick) {
+        Graphics2D g = (Graphics2D) graphics.create();
+        try {
+            if (COIN_FRAMES.length > 0) {
+                int idx = Math.floorMod(tick / COIN_FRAME_TICKS, COIN_FRAMES.length);
+                BufferedImage frame = COIN_FRAMES[idx];
+                double scale = Math.min((double) width / frame.getWidth(), (double) height / frame.getHeight());
+                int w = Math.max(1, (int) Math.round(frame.getWidth() * scale));
+                int h = Math.max(1, (int) Math.round(frame.getHeight() * scale));
+                int drawX = x + (width - w) / 2;
+                int drawY = y + (height - h) / 2;
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                g.drawImage(frame, drawX, drawY, w, h, null);
+            } else {
+                g.setColor(new Color(252, 206, 64));
+                g.fillOval(x, y, width, height);
+            }
+        } finally {
+            g.dispose();
+        }
     }
 
     public void update() {
@@ -98,5 +137,87 @@ public class VisualEffect {
         } finally {
             g.dispose();
         }
+    }
+
+    private static BufferedImage[] loadSequence(String... paths) {
+        BufferedImage[] raw = new BufferedImage[paths.length];
+        int valid = 0;
+        int commonW = -1;
+        int commonH = -1;
+        boolean sameSize = true;
+
+        for (int i = 0; i < paths.length; i++) {
+            BufferedImage img = load(paths[i]);
+            raw[i] = img;
+            if (img != null) {
+                valid++;
+                if (commonW == -1) {
+                    commonW = img.getWidth();
+                    commonH = img.getHeight();
+                } else if (img.getWidth() != commonW || img.getHeight() != commonH) {
+                    sameSize = false;
+                }
+            }
+        }
+        if (valid == 0) return new BufferedImage[0];
+
+        BufferedImage[] result = new BufferedImage[valid];
+        if (sameSize) {
+            int left = commonW, top = commonH, right = -1, bottom = -1;
+            for (BufferedImage img : raw) {
+                if (img == null) continue;
+                for (int y = 0; y < commonH; y++) {
+                    for (int x = 0; x < commonW; x++) {
+                        if ((img.getRGB(x, y) >>> 24) > 32) {
+                            left = Math.min(left, x);
+                            right = Math.max(right, x);
+                            top = Math.min(top, y);
+                            bottom = Math.max(bottom, y);
+                        }
+                    }
+                }
+            }
+            if (right >= left) {
+                int idx = 0;
+                for (BufferedImage img : raw) {
+                    if (img != null) {
+                        result[idx++] = img.getSubimage(left, top, right - left + 1, bottom - top + 1);
+                    }
+                }
+                return result;
+            }
+        }
+
+        int idx = 0;
+        for (BufferedImage img : raw) {
+            if (img != null) {
+                result[idx++] = trim(img);
+            }
+        }
+        return result;
+    }
+
+    private static BufferedImage load(String resource) {
+        try (InputStream stream = VisualEffect.class.getResourceAsStream(resource)) {
+            return stream == null ? null : ImageIO.read(stream);
+        } catch (IOException exception) {
+            System.err.println("Cannot load " + resource + ": " + exception.getMessage());
+            return null;
+        }
+    }
+
+    private static BufferedImage trim(BufferedImage image) {
+        int left = image.getWidth(), top = image.getHeight(), right = -1, bottom = -1;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if ((image.getRGB(x, y) >>> 24) > 32) {
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        }
+        return right < left ? image : image.getSubimage(left, top, right - left + 1, bottom - top + 1);
     }
 }

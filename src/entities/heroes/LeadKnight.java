@@ -6,6 +6,8 @@ import java.awt.Rectangle;
 
 /** The player-controlled knight. Mouse destinations specify the hero's center. */
 public class LeadKnight extends Hero implements IMoveable {
+    private static final int UPGRADE_HEAL_AMOUNT = 60;
+
     private double preciseX;
     private double preciseY;
     private double targetX;
@@ -15,10 +17,19 @@ public class LeadKnight extends Hero implements IMoveable {
 
     public LeadKnight(int x, int y) {
         super(x, y, 40, 44, 0, AttackRange.MELEE, "Knight", new HeroStats[] {
-            HeroStats.knight(1), HeroStats.knight(2), HeroStats.knight(3)
+                HeroStats.knight(1), HeroStats.knight(2), HeroStats.knight(3)
         });
         preciseX = targetX = x;
         preciseY = targetY = y;
+    }
+
+    @Override
+    public void upgradeLevel() {
+        if (!canUpgrade()) {
+            return;
+        }
+        super.upgradeLevel();
+        setHp(hp + UPGRADE_HEAL_AMOUNT);
     }
 
     public void setMoveTarget(int centerX, int centerY) {

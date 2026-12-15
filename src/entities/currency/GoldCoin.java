@@ -3,9 +3,9 @@ package entities.currency;
 import base.GameObject;
 import interfaces.ICollectible;
 import java.awt.Color;
-import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import rendering.VisualEffect;
 
 /** Collectible bonus gold coin dropped on the battlefield for the Lead Knight to pick up. */
 public class GoldCoin extends GameObject implements ICollectible {
@@ -59,24 +59,12 @@ public class GoldCoin extends GameObject implements ICollectible {
             g.setColor(new Color(0, 0, 0, 75));
             g.fillOval(x + 3, y + height - 4, width - 6, 6);
 
-            // Outer golden glow
-            g.setColor(new Color(255, 224, 92, 90));
-            g.fillOval(x - 2, drawY - 2, width + 4, height + 4);
+            // Subtle golden glow behind sprite
+            g.setColor(new Color(255, 224, 92, 65));
+            g.fillOval(x - 1, drawY - 1, width + 2, height + 2);
 
-            // Coin rim & body
-            g.setColor(new Color(188, 128, 22));
-            g.fillOval(x, drawY, width, height);
-            g.setColor(new Color(252, 206, 64));
-            g.fillOval(x + 2, drawY + 2, width - 4, height - 4);
-            g.setColor(new Color(255, 236, 138));
-            g.fillOval(x + 4, drawY + 4, width - 10, height - 10);
-
-            // Amount tag
-            g.setFont(new Font("Segoe UI", Font.BOLD, 10));
-            String label = "+" + amount;
-            int tx = x + (width - g.getFontMetrics().stringWidth(label)) / 2;
-            g.setColor(new Color(110, 68, 8));
-            g.drawString(label, tx, drawY + 16);
+            // 7-frame animated pixel coin sprite (no text overlay)
+            VisualEffect.drawCoin(g, x, drawY, width, height, age);
         } finally {
             g.dispose();
         }

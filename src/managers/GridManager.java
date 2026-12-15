@@ -6,6 +6,7 @@ import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import rendering.MapTileRenderer;
 
 /** Canonical board geometry and occupancy for stationary support heroes. */
 public class GridManager {
@@ -108,13 +109,7 @@ public class GridManager {
             for (int col = 0; col < COLS; col++) {
                 int x = getPixelX(col);
                 int y = getPixelY(row);
-                g.setColor((row + col) % 2 == 0 ? new Color(30, 49, 46) : new Color(33, 54, 49));
-                g.fillRect(x, y, CELL_SIZE, CELL_SIZE);
-                g.setColor(new Color(56, 77, 67));
-                g.drawRect(x, y, CELL_SIZE, CELL_SIZE);
-                g.setColor(new Color(37, 61, 53));
-                g.fillRect(x + 12 + (row * 7 + col * 11) % 38, y + 55, 3, 9);
-                g.fillRect(x + 17 + (row * 7 + col * 11) % 38, y + 59, 2, 6);
+                MapTileRenderer.drawTile(g, CampaignStage.Theme.FOREST, row, col, x, y, CELL_SIZE);
                 if (blockedCells[row][col]) {
                     g.setColor(new Color(87, 98, 103));
                     g.fillRoundRect(x + 13, y + 22, CELL_SIZE - 26, CELL_SIZE - 31, 18, 18);

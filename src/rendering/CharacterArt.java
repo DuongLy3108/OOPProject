@@ -10,35 +10,83 @@ import java.io.InputStream;
 import javax.imageio.ImageIO;
 
 public final class CharacterArt {
+    private static final int SUMMON_FRAME_TICKS = 7;
+
     private static final BufferedImage DEMON_LORD_SPRITE = load("/res/monsters/boss.png");
+    private static final BufferedImage[] DEMON_LORD_SUMMON = loadSequence(
+            "/res/monsters/boss/attack-1.png",
+            "/res/monsters/boss/attack-2.png",
+            "/res/monsters/boss/attack-3.png",
+            "/res/monsters/boss/attack-4.png",
+            "/res/monsters/boss/attack-5.png"
+    );
     private static final BufferedImage PRINCESS_SPRITE = load("/res/heroes/princess.png");
+
+    private static boolean bossCasting;
+    private static int castStartTick;
 
     private CharacterArt() { }
 
     public static BufferedImage getDemonLordSprite() { return DEMON_LORD_SPRITE; }
     public static BufferedImage getPrincessSprite() { return PRINCESS_SPRITE; }
+    public static boolean isBossCasting() { return bossCasting; }
 
     public static void drawDemonLord(Graphics2D g, int x, int y, int width, int height, boolean casting, int tick) {
-        int boostedW = (int) Math.round(width * 1.48);
-        int boostedH = (int) Math.round(height * 1.48);
+        if (casting && !bossCasting) {
+            castStartTick = tick; // Luôn bắt đầu từ attack-1 mỗi lần Boss gồng triệu hồi
+        }
+        bossCasting = casting;
+
+        boolean useSummonAnim = casting && DEMON_LORD_SUMMON.length > 0;
+        double widthMult = useSummonAnim ? 1.62 : 1.48;
+        double heightMult = 1.48;
+
+        int boostedW = (int) Math.round(width * widthMult);
+        int boostedH = (int) Math.round(height * heightMult);
         int boostedX = x + (width - boostedW) / 2;
         int boostedY = y + height - boostedH;
         drawDemonLordSprite(g, boostedX, boostedY, boostedW, boostedH, casting, tick);
     }
 
     private static void drawDemonLordSprite(Graphics2D g, int x, int y, int width, int height, boolean casting, int tick) {
-        if (DEMON_LORD_SPRITE == null) return;
+        boolean useSummonAnim = casting && DEMON_LORD_SUMMON.length > 0;
+        BufferedImage sprite;
+        if (useSummonAnim) {
+            int elapsed = Math.max(0, tick - castStartTick);
+            int idx = (elapsed / SUMMON_FRAME_TICKS) % DEMON_LORD_SUMMON.length;
+            sprite = DEMON_LORD_SUMMON[idx];
+        } else {
+            sprite = DEMON_LORD_SPRITE;
+        }
+        if (sprite == null) return;
+
         Graphics2D g2 = (Graphics2D) g.create();
         try {
-            double scale = Math.min((double) width / DEMON_LORD_SPRITE.getWidth(),
-                    (double) height / DEMON_LORD_SPRITE.getHeight());
-            int w = Math.max(1, (int) Math.round(DEMON_LORD_SPRITE.getWidth() * scale));
-            int h = Math.max(1, (int) Math.round(DEMON_LORD_SPRITE.getHeight() * scale));
+            double scale = Math.min((double) width / sprite.getWidth(),
+                    (double) height / sprite.getHeight());
+            int w = Math.max(1, (int) Math.round(sprite.getWidth() * scale));
+            int h = Math.max(1, (int) Math.round(sprite.getHeight() * scale));
             int drawX = x + (width - w) / 2;
             int drawY = y + height - h;
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g2.drawImage(DEMON_LORD_SPRITE, drawX, drawY, w, h, null);
+
+            // Vòng ấn chú tím dưới chân Boss khi triệu hồi
             if (casting) {
+                int cx = drawX + w / 2;
+                int footY = drawY + h - 4;
+                int sigilW = (int) Math.round(w * 0.85) + (tick / 3) % 8;
+                int sigilH = Math.max(14, sigilW / 4);
+                g2.setColor(new Color(168, 56, 235, 85));
+                g2.fillOval(cx - sigilW / 2, footY - sigilH / 2, sigilW, sigilH);
+                g2.setColor(new Color(224, 108, 255, 200));
+                g2.setStroke(new BasicStroke(2.0f));
+                g2.drawOval(cx - sigilW / 2, footY - sigilH / 2, sigilW, sigilH);
+            }
+
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g2.drawImage(sprite, drawX, drawY, w, h, null);
+
+            // Chỉ vẽ vòng cầu phép cũ nếu thiếu 5 ảnh animation triệu hồi
+            if (casting && !useSummonAnim) {
                 int cx = drawX + w / 2;
                 int cy = drawY + h / 2;
                 int pulse = 24 + (tick / 3) % 10;
@@ -128,10 +176,72 @@ public final class CharacterArt {
         }
     }
 
+    private static BufferedImage[] loadSequence(String... paths) {
+        BufferedImage[] raw = new BufferedImage[paths.length];
+        int validCount = 0;
+        int commonW = -1;
+        int commonH = -1;
+        boolean sameDimensions = true;
+
+        for (int i = 0; i < paths.length; i++) {
+            BufferedImage img = loadRaw(paths[i]);
+            raw[i] = img;
+            if (img != null) {
+                validCount++;
+                if (commonW == -1) {
+                    commonW = img.getWidth();
+                    commonH = img.getHeight();
+                } else if (img.getWidth() != commonW || img.getHeight() != commonH) {
+                    sameDimensions = false;
+                }
+            }
+        }
+        if (validCount == 0) return new BufferedImage[0];
+
+        BufferedImage[] result = new BufferedImage[validCount];
+        if (sameDimensions) {
+            int left = commonW, top = commonH, right = -1, bottom = -1;
+            for (BufferedImage img : raw) {
+                if (img == null) continue;
+                for (int y = 0; y < commonH; y++) {
+                    for (int x = 0; x < commonW; x++) {
+                        if ((img.getRGB(x, y) >>> 24) > 32) {
+                            left = Math.min(left, x);
+                            right = Math.max(right, x);
+                            top = Math.min(top, y);
+                            bottom = Math.max(bottom, y);
+                        }
+                    }
+                }
+            }
+            if (right >= left) {
+                int idx = 0;
+                for (BufferedImage img : raw) {
+                    if (img != null) {
+                        result[idx++] = img.getSubimage(left, top, right - left + 1, bottom - top + 1);
+                    }
+                }
+                return result;
+            }
+        }
+
+        int idx = 0;
+        for (BufferedImage img : raw) {
+            if (img != null) {
+                result[idx++] = trim(img);
+            }
+        }
+        return result;
+    }
+
     private static BufferedImage load(String resource) {
+        return trim(loadRaw(resource));
+    }
+
+    private static BufferedImage loadRaw(String resource) {
         try (InputStream stream = CharacterArt.class.getResourceAsStream(resource)) {
             if (stream != null) {
-                return trim(ImageIO.read(stream));
+                return ImageIO.read(stream);
             }
         } catch (IOException exception) {
             System.err.println("Cannot load " + resource + ": " + exception.getMessage());
