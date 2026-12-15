@@ -79,6 +79,26 @@ public class GamePanel extends JPanel {
     private Point pointer;
     private int uiAnimTick;
 
+    private void syncBackgroundMusic() {
+        GameState state = world.getState();
+
+        if (state == GameState.CUTSCENE) {
+            AudioManager.play(AudioManager.Track.CUTSCENE);
+            return;
+        }
+
+        if (state == GameState.PLAYING || state == GameState.DIALOGUE) {
+            // Màn 3 là màn đấu Boss Chúa Quỷ (world.getBoss() != null)
+            boolean isMap3 = world.getBoss() != null
+                    || (world.getCurrentStage() != null
+                    && world.getCurrentStage().title().contains("3"));
+            AudioManager.play(isMap3 ? AudioManager.Track.MAP_3 : AudioManager.Track.MAP_1_2);
+            return;
+        }
+
+        AudioManager.play(AudioManager.Track.INTRO_OUTRO);
+    }
+
     public GamePanel() {
         this(null);
     }
@@ -313,6 +333,7 @@ public class GamePanel extends JPanel {
             case KeyEvent.VK_2 -> selectPlacement(Placement.ARCHER);
             case KeyEvent.VK_3 -> selectPlacement(Placement.MAGE);
             case KeyEvent.VK_U -> world.upgradeLead();
+            case KeyEvent.VK_M -> AudioManager.toggleMute();
             case KeyEvent.VK_ESCAPE, KeyEvent.VK_SPACE -> togglePause();
             case KeyEvent.VK_R -> restart();
             case KeyEvent.VK_W, KeyEvent.VK_UP -> stepPrince(-1, 0);
@@ -326,13 +347,17 @@ public class GamePanel extends JPanel {
     }
 
     private void handleMenuButton() {
+        pauseGame();
+        clearPlacement();
         if (onOpenMenu != null) {
-            pauseGame();
-            clearPlacement();
             onOpenMenu.run();
         } else {
-            togglePause();
+            Container parent = getParent();
+            if (parent != null && parent.getLayout() instanceof CardLayout cardLayout) {
+                cardLayout.first(parent);
+            }
         }
+        AudioManager.play(AudioManager.Track.INTRO_OUTRO);
     }
 
     private void stepPrince(int dRow, int dCol) {
@@ -412,6 +437,7 @@ public class GamePanel extends JPanel {
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
+        syncBackgroundMusic();
         Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);

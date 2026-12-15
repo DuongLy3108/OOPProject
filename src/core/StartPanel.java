@@ -48,6 +48,7 @@ public class StartPanel extends JPanel {
     private boolean showHowToPlay;
 
     public StartPanel(Runnable onStartGame) {
+        AudioManager.play(AudioManager.Track.INTRO_OUTRO);
         this.onStartGame = onStartGame;
         this.backgroundImage = loadImage("/res/ui/start-screen.png");
         this.settingIcon = loadImage("/res/ui/button/setting.png");
